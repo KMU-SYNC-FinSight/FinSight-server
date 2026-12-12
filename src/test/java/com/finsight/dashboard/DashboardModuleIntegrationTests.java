@@ -179,12 +179,30 @@ class DashboardModuleIntegrationTests {
     }
 
     @Test
-    @DisplayName("기간을 비우면 오늘까지 최근 7일을 조회한다")
-    void hourlyDashboardDefaultsToLastSevenDays() {
+    @DisplayName("기간을 비우면 시간대별 매출·방문 중 더 늦은 날짜까지 7일을 조회한다")
+    void hourlyDashboardDefaultsToLatestDataDate() {
+        given(salesMetricQuery.findLatestHourlyDate(storeId)).willReturn(Optional.of(DAY.plusDays(9)));
+        given(visitorMetricQuery.findLatestHourlyDate(storeId)).willReturn(Optional.of(DAY.plusDays(4)));
+
         HourlyDashboardResponse response = dashboardService.getHourlyDashboard(userId, storeId, null, null);
 
-        assertThat(response.to()).isEqualTo(LocalDate.now());
-        assertThat(response.from()).isEqualTo(LocalDate.now().minusDays(6));
+        assertThat(response.to()).isEqualTo(DAY.plusDays(9));
+        assertThat(response.from()).isEqualTo(DAY.plusDays(3));
+    }
+
+    @Test
+    @DisplayName("시간대별 데이터가 없으면 오늘까지, 시작일만 주면 시작일부터 7일을 조회한다")
+    void hourlyDashboardDefaultRangeFallbacks() {
+        given(salesMetricQuery.findLatestHourlyDate(storeId)).willReturn(Optional.empty());
+        given(visitorMetricQuery.findLatestHourlyDate(storeId)).willReturn(Optional.empty());
+
+        HourlyDashboardResponse noData = dashboardService.getHourlyDashboard(userId, storeId, null, null);
+        assertThat(noData.to()).isEqualTo(LocalDate.now());
+        assertThat(noData.from()).isEqualTo(LocalDate.now().minusDays(6));
+
+        HourlyDashboardResponse fromOnly = dashboardService.getHourlyDashboard(userId, storeId, DAY, null);
+        assertThat(fromOnly.from()).isEqualTo(DAY);
+        assertThat(fromOnly.to()).isEqualTo(DAY.plusDays(6));
     }
 
     @Test

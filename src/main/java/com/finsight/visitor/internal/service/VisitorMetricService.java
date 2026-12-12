@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 @Service
@@ -92,6 +93,13 @@ public class VisitorMetricService implements VisitorMetricQuery {
         return byHour.entrySet().stream()
                 .map(e -> new HourlyVisitors(e.getKey().toLocalDate(), e.getKey().getHour(), e.getValue()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<LocalDate> findLatestHourlyDate(Long storeId) {
+        return visitorHourlyMetricRepository.findFirstByStoreIdOrderByMetricDateDesc(storeId)
+                .map(VisitorHourlyMetric::getMetricDate);
     }
 
     private static VisitorMetricSnapshot toSnapshot(VisitorMetric metric) {
