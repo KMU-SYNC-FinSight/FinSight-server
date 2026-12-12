@@ -41,3 +41,6 @@ out/
 ### pem
 *.pem
 
+
+### macOS ###
+.DS_Store
