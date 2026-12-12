@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.ActiveProfiles;
@@ -49,6 +50,9 @@ class ScoreModuleIntegrationTests {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    IncompleteEventPublications incompleteEventPublications;
 
     @MockitoBean
     SalesMetricQuery salesMetricQuery;
@@ -148,12 +152,42 @@ class ScoreModuleIntegrationTests {
                 });
     }
 
+    @Test
+    @DisplayName("실패해 미완료로 남은 이벤트를 재처리하면 점수가 만들어지고 발행 기록이 완료된다")
+    void failedEventIsResubmittedAndCompleted(Scenario scenario) {
+        long storeId = TestIds.next();
+        SalesDataChangedEvent event = new SalesDataChangedEvent(storeId);
+        // 첫 처리에서는 조회가 실패하고(예: 첫 계산이 동시에 돌아 unique 충돌), 재처리 때는 정상이다
+        given(salesMetricQuery.findAllByStoreId(storeId))
+                .willThrow(new IllegalStateException("조회 실패"))
+                .willReturn(stableSales());
+        given(visitorMetricQuery.findAllByStoreId(storeId)).willReturn(List.of(visitor(5.0, 10), visitor(5.0, 10)));
+
+        scenario.publish(event)
+                .andWaitForStateChange(() -> salesQueryCalled(storeId))
+                .andVerify(called -> await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2))
+                        .until(() -> incompletePublications(SalesDataChangedEvent.class, storeId) == 1));
+
+        scenario.stimulate(() -> incompleteEventPublications.resubmitIncompletePublications(
+                        p -> p.getEvent().equals(event)))
+                .andWaitForStateChange(() -> scoreQuery.findByStoreId(storeId))
+                .andVerify(score -> {
+                    assertThat(score).map(ScoreSnapshot::score).hasValue(90.0);
+                    await().atMost(Duration.ofSeconds(5))
+                            .until(() -> incompletePublications(SalesDataChangedEvent.class, storeId) == 0
+                                    && completedPublications(SalesDataChangedEvent.class, storeId) == 1);
+                });
+    }
+
     private void givenStableData(long storeId) {
-        List<DailySales> sales = IntStream.range(0, 14)
+        given(salesMetricQuery.findAllByStoreId(storeId)).willReturn(stableSales());
+        given(visitorMetricQuery.findAllByStoreId(storeId)).willReturn(List.of(visitor(5.0, 10), visitor(5.0, 10)));
+    }
+
+    private static List<DailySales> stableSales() {
+        return IntStream.range(0, 14)
                 .mapToObj(i -> new DailySales(START.plusDays(i), 300_000, 30))
                 .toList();
-        given(salesMetricQuery.findAllByStoreId(storeId)).willReturn(sales);
-        given(visitorMetricQuery.findAllByStoreId(storeId)).willReturn(List.of(visitor(5.0, 10), visitor(5.0, 10)));
     }
 
     private static VisitorMetricSnapshot visitor(double averageOccupancy, int trackedObjectCount) {
