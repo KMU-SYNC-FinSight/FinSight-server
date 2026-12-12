@@ -29,7 +29,7 @@ kakao:
 
 | 변수 | yml 키 | 읽는 곳 | 필요 조건 |
 | --- | --- | --- | --- |
-| `DB_HOST`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | `spring.datasource.*` | Spring Boot (포트 3306은 URL에 고정) | 항상 |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `DB_SSL_MODE` | `spring.datasource.*` | Spring Boot (PostgreSQL JDBC URL을 조립한다. 2-1절) | 항상 |
 | `JWT_SECRET`, `JWT_EXPIRATION` | `jwt.secret`, `jwt.access-token-expiration` | `JwtTokenProvider` (만료는 밀리초) | 항상 |
 | `FILE_STORAGE_TYPE` | `file.storage.type` | `FileStorage` 구현 선택 (4절) | 항상 |
 | `FILE_UPLOAD_DIR` | `file.upload.local-dir` | `LocalFileStorage` | `local`일 때 |
@@ -37,6 +37,25 @@ kakao:
 | `AI_SERVER_URL` | `ai.server.url` | `FastApiVideoAnalysisClient` (조건 없는 `@Component`) | 항상 |
 | `KAKAO_CLIENT_ID`, `KAKAO_REDIRECT_URI` | `kakao.*` | `KakaoApiClient` (redirect URI는 프론트가 인가 요청에 쓴 값과 같아야 한다) | 항상 |
 | `KAKAO_CLIENT_SECRET` | `kakao.client-secret` | `KakaoApiClient` | 카카오 앱에서 Client Secret을 켰을 때 |
+
+### 2-1. 데이터베이스 (Supabase PostgreSQL)
+
+- 배포 DB는 Supabase PostgreSQL이고, 로컬은 `docker-compose.yml`, 통합 테스트는 Testcontainers의 PostgreSQL 17 컨테이너를 쓴다. 세 곳의 메이저 버전을 맞춘다.
+- 배포 환경은 Supabase의 **Session pooler**로 붙는다. Direct 연결은 IPv6 전용이라 IPv4 add-on 없이는 EC2에서 붙지 못하고, Transaction pooler(6543)는 prepared statement를 쓰지 못한다.
+
+| 변수 | 로컬 (`docker-compose.yml`) | 배포 (Supabase Session pooler) |
+| --- | --- | --- |
+| `DB_HOST` | `localhost` | `aws-0-<region>.pooler.supabase.com` (Connect 화면의 값) |
+| `DB_PORT` | `5432` | `5432` |
+| `DB_NAME` | `finsight` | `postgres` |
+| `DB_USERNAME` | `finsight` | `postgres.<project-ref>` |
+| `DB_SSL_MODE` | `disable` | `require` |
+
+- 커넥션 풀은 `spring.datasource.hikari.maximum-pool-size`(10)로 yml에 직접 적는다. Supabase Database 설정의 Pool Size보다 크게 두지 않는다.
+- 앱은 Supabase의 REST(Data API)를 쓰지 않고 JDBC로만 붙는다. public 스키마 테이블이 anon 키로 노출되지 않도록 프로젝트의 Data API를 끄거나 테이블에 RLS를 켠다(앱이 쓰는 `postgres` 계열 계정은 RLS를 받지 않는다).
+- `ddl-auto: update` 주의점:
+    - `@Enumerated(EnumType.STRING)` 컬럼에는 Hibernate가 허용값 CHECK 제약(`users_role_check` 등)을 만든다. enum 값을 추가해도 `ddl-auto`는 이 제약을 고치지 않으므로, 새 값을 저장하기 전에 제약을 직접 바꾼다.
+    - 문자열 비교는 대소문자를 구분한다(MySQL `utf8mb4_unicode_ci`와 다르다). 이메일 중복 확인·로그인 조회가 입력한 대소문자 그대로 비교한다.
 
 ---
 
