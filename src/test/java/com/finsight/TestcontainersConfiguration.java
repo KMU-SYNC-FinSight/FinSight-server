@@ -3,11 +3,11 @@ package com.finsight;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * 통합 테스트용 MySQL 컨테이너.
+ * 통합 테스트용 PostgreSQL 컨테이너. 배포 DB(Supabase)와 같은 PostgreSQL 17을 쓴다.
  *
  * <p>{@code @ServiceConnection}이 컨테이너 접속 정보로 datasource를 덮어쓴다.
  * 모듈 테스트마다 스프링 컨텍스트가 따로 뜨므로, 컨테이너는 static 하나를 모든 컨텍스트가 같이 쓴다.
@@ -18,12 +18,12 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
-    private static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>(DockerImageName.parse("mysql:8.4"));
+    private static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:17"));
 
     @Bean(destroyMethod = "")
     @ServiceConnection
-    MySQLContainer<?> mysqlContainer() {
-        return MYSQL;
+    PostgreSQLContainer<?> postgresContainer() {
+        return POSTGRES;
     }
 }
