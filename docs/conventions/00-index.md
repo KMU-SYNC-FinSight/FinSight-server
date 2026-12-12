@@ -28,6 +28,7 @@ Java 17 + Spring Boot 3.5 + Spring Modulith 기반 모듈러 모놀리스의 개
 - "객체를 어떻게 생성하지 / Lombok 어디까지" → `coding-style.md` 2-7·2-8절
 - "에러 코드 추가" → `error-handling.md` 2·3절
 - "외부 API 실패 처리" → `error-handling.md` 8절
+- "업로드·요청 수 제한" → `architecture.md` 5-4절(동시성·처리율 제한)
 - "이벤트 리스너에서 예외가 나면" → `error-handling.md` 9절
 - "Swagger 명세 다는 곳" → `error-handling.md` 10절
 - "설정값·환경변수 추가" → `config-and-auth.md` 2·3절

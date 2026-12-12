@@ -56,7 +56,9 @@ Spring `HttpStatus` 상수를 그대로 쓴다.
 | 403 `FORBIDDEN` | 본인 확인은 됐지만 계정을 쓸 수 없음 | `INACTIVE_ACCOUNT` |
 | 404 `NOT_FOUND` | 리소스가 없거나 본인 소유가 아님 | `USER_NOT_FOUND`, `STORE_NOT_FOUND`, `UPLOAD_NOT_FOUND`, `SCORE_NOT_READY` |
 | 409 `CONFLICT` | 이미 있는 값과 충돌 | `DUPLICATE_EMAIL` |
+| 429 `TOO_MANY_REQUESTS` | 사용자·매장 단위 업로드 제한 초과 (`architecture.md` 5-4절) | `TOO_MANY_UPLOAD_REQUESTS`, `TOO_MANY_PENDING_VIDEOS` |
 | 500 `INTERNAL_SERVER_ERROR` | 서버 내부 오류, 외부 연동 장애 | `INTERNAL_SERVER_ERROR`, `FILE_STORAGE_ERROR`, `AI_ANALYSIS_*`, `KAKAO_TOKEN_REQUEST_FAILED`, `KAKAO_USER_INFO_REQUEST_FAILED` |
+| 503 `SERVICE_UNAVAILABLE` | 사용자 잘못이 아니라 서버 전체가 바빠 잠시 받을 수 없음 | `VIDEO_ANALYSIS_BUSY` |
 
 - 남의 리소스에 접근하면 403이 아니라 `*_NOT_FOUND`(404)로 응답한다. 매장은 `StoreQuery.getOwnedStore()`가 `findByIdAndUserId`로 찾지 못하면 `STORE_NOT_FOUND`, 업로드는 `StoreQuery.isOwnedBy()`가 false면 `UPLOAD_NOT_FOUND`를 던진다.
 - 외부 서버 장애는 500으로 둔다. 외부 서버가 사용자 입력을 거절한 경우만 4xx로 둔다 (`KAKAO_AUTH_FAILED`).

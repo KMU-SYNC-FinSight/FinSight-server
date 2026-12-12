@@ -145,3 +145,19 @@ FROM EVENT_PUBLICATION
 WHERE COMPLETION_DATE IS NULL
 ORDER BY PUBLICATION_DATE;
 ```
+
+### 5-4. 업로드 제한 (동시성·처리율)
+
+비동기 작업이 실행기(`AsyncConfig`)가 받을 수 있는 양을 넘지 않도록, 업로드를 **저장하기 전에** 거절한다.
+실행기는 작업을 커밋 뒤에 받으므로, 거기서 거부되면 업로드는 저장됐는데 후속 처리가 사라진다.
+
+| 제한 | 위치 | 기본값 (`application.yml`) | 초과 시 |
+| --- | --- | --- | --- |
+| 처리율 (토큰 버킷) | `global.ratelimit.UploadRateLimiter` — `UploadService.uploadVideo`·`SalesService.uploadSalesCsv` 맨 앞에서 호출 | 사용자당 용량 10, 분당 5개 충전 (`file.upload.rate-limit.*`). 영상·CSV가 버킷 하나를 같이 쓴다 | `TOO_MANY_UPLOAD_REQUESTS` (429) |
+| 동시성 — 매장별 | `upload.internal.service.PendingVideoLimiter` — `UploadService.uploadVideo`에서 파일 저장 전 호출 | 분석 대기·진행 중(`UPLOADED`·`PROCESSING`) 영상 2건 (`file.upload.max-pending-videos-per-store`) | `TOO_MANY_PENDING_VIDEOS` (429) |
+| 동시성 — 서버 전체 | 위와 같음 | 20건 (`file.upload.max-pending-videos`). `analysisExecutor`가 받을 수 있는 54건(실행 4 + 큐 50)보다 작게 둔다 | `VIDEO_ANALYSIS_BUSY` (503) |
+
+- 동시성 제한은 마지막 상태 변화가 `file.upload.processing-timeout`(30분) 안인 업로드만 센다. 이벤트 처리가 끝내 실패해 `UPLOADED`에 남은 업로드가 매장의 업로드를 계속 막지 않게 하기 위해서다.
+- 세는 시점과 저장 시점 사이에 다른 요청이 끼어들 수 있어 정확한 상한은 아니다. 여유를 두고 값을 정한다.
+- 토큰 버킷은 서버 메모리(Caffeine, 10분 미사용 시 제거)에 있다. 서버를 여러 대로 늘리면 Redis 등 공유 저장소로 옮긴다.
+- 모듈 통합 테스트(`@ApplicationModuleTest`)는 global 빈을 띄우지 않으므로 `UploadRateLimiter`를 `@MockitoBean`으로 채운다.
