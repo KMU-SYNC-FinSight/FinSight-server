@@ -202,9 +202,9 @@ Store store = storeRepository.findByIdAndUserId(storeId, userId)
 | 리스너 | 방식 | 실패 처리 |
 | --- | --- | --- |
 | `ScoreRecalculationListener` (score) | `@ApplicationModuleListener` | 예외를 삼키지 않는다. `ScoreService.recalculate()`가 던지면 `EVENT_PUBLICATION`이 미완료로 남는다 |
-| `VideoAnalysisService.on()` (visitor) | `@Async("analysisExecutor") @TransactionalEventListener` | 모든 예외를 잡아 `log.error("영상 분석 실패: uploadId={}", uploadId, e)`로 남기고 `uploadTracker.markFailed()`로 업로드를 `FAILED`로 기록한다 |
+| `VideoAnalysisService.on()` (visitor) | `@Async("analysisExecutor") @TransactionalEventListener` | 분석 시작(`uploadTracker.startProcessing()`)이 실패하면 예외를 던져 미완료로 남긴다(나중에 재처리). 시작한 뒤의 예외는 모두 잡아 `log.error("영상 분석 실패: uploadId={}", uploadId, e)`로 남기고 `uploadTracker.markFailed()`로 업로드를 `FAILED`로 기록한다 |
 
-- 기본은 삼키지 않는다. 삼키면 발행 기록이 완료로 표시돼 실패를 추적할 수 없다.
+- 기본은 삼키지 않는다. 삼키면 발행 기록이 완료로 표시돼 실패를 추적할 수 없다. 미완료로 남은 이벤트는 주기 작업이 다시 처리한다(`architecture.md` 5-3절).
 - 잡는 경우는 실패를 업무 상태로 남길 때뿐이다. 이때 `log.error`에 예외 객체를 넘겨 스택트레이스를 남긴다.
 - `markFailed()`에 넘긴 메시지는 업로드 상태 조회(`GET /api/uploads/{uploadId}`)의 `errorMessage`로 사용자에게 보인다. 내부 정보를 넣지 않는다.
 

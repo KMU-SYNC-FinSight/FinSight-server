@@ -14,8 +14,10 @@
 | `global.exception.GlobalExceptionHandler` | 처리하지 못한 예외 (ERROR) |
 | `user.internal.client.KakaoApiClient` | 카카오 토큰·사용자 정보 API 실패 (WARN) |
 | `visitor.internal.client.FastApiVideoAnalysisClient` | AI 분석 제출·완료 (INFO), 임시 파일 삭제 실패 (WARN) |
-| `visitor.internal.service.VideoAnalysisService` | 영상 분석 완료 (INFO), 실패 (ERROR) |
+| `visitor.internal.service.VideoAnalysisService` | 영상 분석 완료 (INFO), 이미 처리 중·완료된 업로드라 건너뜀 (INFO), 실패 (ERROR) |
 | `score.internal.service.ScoreService` | 운영 점수 재계산 결과 (INFO) |
+| `global.event.EventPublicationMaintenance` | 미완료 이벤트 재처리 건수 (INFO, 있을 때만), 완료 기록 정리 (INFO) |
+| `upload.internal.service.UploadTimeoutService` | 처리 시간 초과로 업로드 실패 처리 (WARN) |
 
 > `S3FileStorage`의 빈 활성화 출력만 `System.out.println`으로 남아 있다. 새 로그는 `log`로 남긴다.
 
