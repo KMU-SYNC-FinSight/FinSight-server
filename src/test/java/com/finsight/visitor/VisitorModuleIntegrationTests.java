@@ -13,16 +13,20 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.concurrent.Executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -50,6 +54,12 @@ class VisitorModuleIntegrationTests {
     @MockitoBean
     VideoAnalysisClient videoAnalysisClient;
 
+    @Autowired
+    IncompleteEventPublications incompleteEventPublications;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
     /**
      * 영상 분석 리스너가 쓰는 실행기. 원래는 global의 AsyncConfig에 있는데, 모듈 테스트는 global 설정을 띄우지 않는다.
      */
@@ -67,14 +77,14 @@ class VisitorModuleIntegrationTests {
     void analysisSuccessStoresMetricAndPublishesEvent(Scenario scenario) {
         long uploadId = TestIds.next();
         long storeId = TestIds.next();
-        given(videoAnalysisClient.analyze("videos/stored.mp4")).willReturn(new VideoAnalysisResult(
-                "YOLO", "yolo11n", 4.7, 11, 38, 52.4, CongestionLevel.NORMAL));
+        given(uploadTracker.startProcessing(uploadId)).willReturn(true);
+        given(videoAnalysisClient.analyze("videos/stored.mp4")).willReturn(analysisResult());
 
         scenario.publish(new VideoUploadedEvent(uploadId, storeId, "videos/stored.mp4", RECORDED_AT))
                 .andWaitForEventOfType(VisitorDataChangedEvent.class)
                 .matching(e -> e.storeId().equals(storeId))
                 .toArriveAndVerify(e -> {
-                    verify(uploadTracker).markProcessing(uploadId);
+                    verify(uploadTracker).startProcessing(uploadId);
                     verify(uploadTracker).markCompleted(uploadId);
                     verify(uploadTracker, never()).markFailed(eq(uploadId), anyString());
 
@@ -98,6 +108,7 @@ class VisitorModuleIntegrationTests {
     void analysisFailureMarksUploadFailed(Scenario scenario) {
         long uploadId = TestIds.next();
         long storeId = TestIds.next();
+        given(uploadTracker.startProcessing(uploadId)).willReturn(true);
         given(videoAnalysisClient.analyze("videos/broken.mp4"))
                 .willThrow(new IllegalStateException("AI 서버 응답 없음"));
 
@@ -110,9 +121,89 @@ class VisitorModuleIntegrationTests {
                 });
     }
 
+    @Test
+    @DisplayName("이미 처리 중이거나 끝난 업로드면 분석을 건너뛴다 (재처리돼도 중복 분석하지 않음)")
+    void alreadyStartedUploadIsSkipped(Scenario scenario) {
+        long uploadId = TestIds.next();
+        long storeId = TestIds.next();
+        given(uploadTracker.startProcessing(uploadId)).willReturn(false);
+
+        scenario.publish(new VideoUploadedEvent(uploadId, storeId, "videos/dup.mp4", RECORDED_AT))
+                .andWaitForStateChange(() -> completedPublications(uploadId) == 1)
+                .andVerify(done -> {
+                    verify(videoAnalysisClient, never()).analyze(anyString());
+                    verify(uploadTracker, never()).markCompleted(uploadId);
+                    verify(uploadTracker, never()).markFailed(eq(uploadId), anyString());
+                    assertThat(visitorMetricQuery.findAllByStoreId(storeId)).isEmpty();
+                });
+    }
+
+    @Test
+    @DisplayName("분석 시작 전 상태 변경이 실패하면 미완료로 남고, 재처리하면 분석이 끝까지 진행된다")
+    void failedStartIsResubmittedAndCompleted(Scenario scenario) {
+        long uploadId = TestIds.next();
+        long storeId = TestIds.next();
+        VideoUploadedEvent event = new VideoUploadedEvent(uploadId, storeId, "videos/retry.mp4", RECORDED_AT);
+        // 첫 처리에서는 DB 오류로 상태 변경이 실패하고, 재처리 때는 성공한다
+        given(uploadTracker.startProcessing(uploadId))
+                .willThrow(new IllegalStateException("DB 연결 실패"))
+                .willReturn(true);
+        given(videoAnalysisClient.analyze("videos/retry.mp4")).willReturn(analysisResult());
+
+        scenario.publish(event)
+                .andWaitForStateChange(() -> startProcessingCalls(uploadId) == 1)
+                .andVerify(called -> {
+                    // 실패를 업무 상태(FAILED)로 남기지 않고 발행 기록을 미완료로 둔다
+                    await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2))
+                            .until(() -> incompletePublications(uploadId) == 1);
+                    verify(uploadTracker, never()).markFailed(eq(uploadId), anyString());
+                });
+
+        scenario.stimulate(() -> incompleteEventPublications.resubmitIncompletePublications(
+                        p -> p.getEvent().equals(event)))
+                .andWaitForEventOfType(VisitorDataChangedEvent.class)
+                .matching(e -> e.storeId().equals(storeId))
+                .toArriveAndVerify(e -> {
+                    verify(uploadTracker).markCompleted(uploadId);
+                    assertThat(visitorMetricQuery.findAllByStoreId(storeId)).hasSize(1);
+                    await().atMost(Duration.ofSeconds(5))
+                            .until(() -> incompletePublications(uploadId) == 0 && completedPublications(uploadId) == 1);
+                });
+    }
+
+    private static VideoAnalysisResult analysisResult() {
+        return new VideoAnalysisResult("YOLO", "yolo11n", 4.7, 11, 38, 52.4, CongestionLevel.NORMAL);
+    }
+
     private boolean markFailedCalled(long uploadId) {
         return mockingDetails(uploadTracker).getInvocations().stream()
                 .anyMatch(i -> i.getMethod().getName().equals("markFailed")
                         && i.getArgument(0).equals(uploadId));
+    }
+
+    private long startProcessingCalls(long uploadId) {
+        return mockingDetails(uploadTracker).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("startProcessing")
+                        && i.getArgument(0).equals(uploadId))
+                .count();
+    }
+
+    private int completedPublications(long uploadId) {
+        return countPublications(uploadId, "COMPLETION_DATE IS NOT NULL");
+    }
+
+    private int incompletePublications(long uploadId) {
+        return countPublications(uploadId, "COMPLETION_DATE IS NULL");
+    }
+
+    private int countPublications(long uploadId, String completionCondition) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE EVENT_TYPE = ? AND SERIALIZED_EVENT LIKE ? AND "
+                        + completionCondition,
+                Integer.class,
+                VideoUploadedEvent.class.getName(),
+                "{\"uploadId\":" + uploadId + ",%"
+        );
+        return count == null ? 0 : count;
     }
 }

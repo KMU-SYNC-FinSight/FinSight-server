@@ -19,7 +19,14 @@ public interface UploadTracker {
             String storedFilePath
     );
 
-    void markProcessing(Long uploadId);
+    /**
+     * 업로드가 UPLOADED 상태일 때만 PROCESSING으로 바꾸고 true를 돌려준다.
+     * 이미 처리 중이거나(PROCESSING) 끝났으면(COMPLETED·FAILED) 아무것도 바꾸지 않고 false를 돌려준다.
+     *
+     * <p>영상 분석 이벤트는 실패하면 다시 처리되므로, 같은 업로드를 두 번 분석하지 않도록 이 결과로 시작 여부를 정한다.
+     * 동시에 호출돼도 한쪽만 true를 받는다.
+     */
+    boolean startProcessing(Long uploadId);
 
     void markCompleted(Long uploadId);
 
