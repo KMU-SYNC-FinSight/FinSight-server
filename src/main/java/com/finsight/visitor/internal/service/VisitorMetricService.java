@@ -81,12 +81,13 @@ public class VisitorMetricService implements VisitorMetricQuery {
     @Override
     @Transactional(readOnly = true)
     public List<HourlyVisitors> findHourlyByStoreId(Long storeId, LocalDate from, LocalDate to) {
-        // 같은 날짜·시간대를 찍은 영상이 여러 건이면 합친다
+        // 같은 날짜·시간대를 찍은 영상이 여러 건이면 최댓값을 쓴다.
+        // 매장당 카메라가 한 대라 겹치는 영상은 같은 방문객을 다시 센 것이므로, 합치면 방문객당 매출이 낮게 나온다.
         Map<LocalDateTime, Integer> byHour = new TreeMap<>();
         for (VisitorHourlyMetric metric
                 : visitorHourlyMetricRepository.findByStoreIdAndMetricDateBetween(storeId, from, to)) {
             byHour.merge(metric.getMetricDate().atTime(metric.getMetricHour(), 0),
-                    metric.getVisitorCount(), Integer::sum);
+                    metric.getVisitorCount(), Integer::max);
         }
         return byHour.entrySet().stream()
                 .map(e -> new HourlyVisitors(e.getKey().toLocalDate(), e.getKey().getHour(), e.getValue()))

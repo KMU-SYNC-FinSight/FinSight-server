@@ -131,7 +131,7 @@ class VisitorModuleIntegrationTests {
     }
 
     @Test
-    @DisplayName("구간 정보가 없으면 영상 전체 방문 수를 촬영 시각의 시간대로 저장하고, 같은 시간대 영상끼리 합쳐 조회한다")
+    @DisplayName("구간 정보가 없으면 영상 전체 방문 수를 촬영 시각의 시간대로 저장하고, 같은 시간대 영상끼리는 최댓값으로 조회한다")
     void withoutSegmentsWholeCountGoesToRecordedHour(Scenario scenario) {
         long storeId = TestIds.next();
         long firstUpload = TestIds.next();
@@ -149,7 +149,7 @@ class VisitorModuleIntegrationTests {
                 .andWaitForStateChange(() -> visitorMetricQuery.findAllByStoreId(storeId).size() == 2)
                 .andVerify(done -> assertThat(visitorMetricQuery.findHourlyByStoreId(
                         storeId, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
-                        .containsExactly(new HourlyVisitors(LocalDate.of(2026, 11, 3), 14, 76)));
+                        .containsExactly(new HourlyVisitors(LocalDate.of(2026, 11, 3), 14, 38)));
     }
 
     @Test

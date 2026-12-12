@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 
 /**
- * 영상 한 건의 시간대별 방문 수. 영상(업로드)마다 따로 저장하고, 조회할 때 같은 날짜·시간대끼리 합친다.
+ * 영상 한 건의 시간대별 방문 수. 영상(업로드)마다 따로 저장하고, 조회할 때 같은 날짜·시간대끼리는 최댓값을 쓴다.
  */
 @Entity
 @Table(

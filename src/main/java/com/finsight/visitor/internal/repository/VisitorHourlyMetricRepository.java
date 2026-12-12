@@ -8,6 +8,6 @@ import java.util.List;
 
 public interface VisitorHourlyMetricRepository extends JpaRepository<VisitorHourlyMetric, Long> {
 
-    // 기간 조회. 같은 날짜·시간대의 여러 영상은 서비스에서 합친다
+    // 기간 조회. 같은 날짜·시간대의 여러 영상은 서비스에서 최댓값을 고른다
     List<VisitorHourlyMetric> findByStoreIdAndMetricDateBetween(Long storeId, LocalDate from, LocalDate to);
 }
