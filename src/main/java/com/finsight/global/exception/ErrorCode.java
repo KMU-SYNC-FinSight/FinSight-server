@@ -100,7 +100,7 @@ public enum ErrorCode {
     CSV_INVALID_HEADER(
             HttpStatus.BAD_REQUEST,
             "CSV_INVALID_HEADER",
-            "CSV 헤더 형식이 올바르지 않습니다. (date,salesAmount,transactionCount)"
+            "CSV 헤더 형식이 올바르지 않습니다. (date,salesAmount,transactionCount 또는 date,hour,salesAmount,transactionCount)"
     ),
 
     CSV_NO_VALID_ROWS(
