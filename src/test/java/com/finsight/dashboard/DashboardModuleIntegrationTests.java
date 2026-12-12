@@ -3,10 +3,12 @@ package com.finsight.dashboard;
 import com.finsight.TestIds;
 import com.finsight.TestcontainersConfiguration;
 import com.finsight.dashboard.internal.dto.DashboardResponse;
+import com.finsight.dashboard.internal.dto.HourlyDashboardResponse;
 import com.finsight.dashboard.internal.service.DashboardService;
 import com.finsight.global.exception.BusinessException;
 import com.finsight.global.exception.ErrorCode;
 import com.finsight.sales.DailySales;
+import com.finsight.sales.HourlySales;
 import com.finsight.sales.SalesMetricQuery;
 import com.finsight.score.Grade;
 import com.finsight.score.RiskLevel;
@@ -15,6 +17,7 @@ import com.finsight.score.ScoreSnapshot;
 import com.finsight.store.StoreQuery;
 import com.finsight.store.StoreSummary;
 import com.finsight.visitor.CongestionLevel;
+import com.finsight.visitor.HourlyVisitors;
 import com.finsight.visitor.VisitorMetricQuery;
 import com.finsight.visitor.VisitorMetricSnapshot;
 import org.junit.jupiter.api.BeforeEach;
@@ -138,6 +141,72 @@ class DashboardModuleIntegrationTests {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.STORE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("시간대별 조회는 24개 시간대를 기간 합계로 채우고, 방문객당 매출은 매출·방문이 둘 다 있는 날짜만으로 계산한다")
+    void composesHourlyDashboard() {
+        LocalDate from = DAY;
+        LocalDate to = DAY.plusDays(6);
+        given(salesMetricQuery.findHourlyByStoreId(storeId, from, to)).willReturn(List.of(
+                new HourlySales(DAY, 12, 100_000, 10),
+                new HourlySales(DAY.plusDays(1), 12, 300_000, 25),
+                new HourlySales(DAY, 13, 50_000, 5)
+        ));
+        given(visitorMetricQuery.findHourlyByStoreId(storeId, from, to)).willReturn(List.of(
+                new HourlyVisitors(DAY, 12, 20),          // 매출도 있는 날짜
+                new HourlyVisitors(DAY.plusDays(2), 12, 30), // 매출이 없는 날짜 → 방문객당 매출에서 뺀다
+                new HourlyVisitors(DAY, 18, 8)            // 매출이 없는 시간대
+        ));
+
+        HourlyDashboardResponse response = dashboardService.getHourlyDashboard(userId, storeId, from, to);
+
+        assertThat(response.from()).isEqualTo(from);
+        assertThat(response.to()).isEqualTo(to);
+        assertThat(response.hours()).hasSize(24);
+        assertThat(response.hours().get(12)).isEqualTo(
+                new HourlyDashboardResponse.HourlyMetrics(12, 400_000L, 35, 50, 5_000.0));
+        assertThat(response.hours().get(13)).isEqualTo(
+                new HourlyDashboardResponse.HourlyMetrics(13, 50_000L, 5, null, null));
+        assertThat(response.hours().get(18)).isEqualTo(
+                new HourlyDashboardResponse.HourlyMetrics(18, null, null, 8, null));
+        assertThat(response.hours().get(0)).isEqualTo(
+                new HourlyDashboardResponse.HourlyMetrics(0, null, null, null, null));
+    }
+
+    @Test
+    @DisplayName("기간을 비우면 오늘까지 최근 7일을 조회한다")
+    void hourlyDashboardDefaultsToLastSevenDays() {
+        HourlyDashboardResponse response = dashboardService.getHourlyDashboard(userId, storeId, null, null);
+
+        assertThat(response.to()).isEqualTo(LocalDate.now());
+        assertThat(response.from()).isEqualTo(LocalDate.now().minusDays(6));
+    }
+
+    @Test
+    @DisplayName("시작일이 종료일보다 늦거나 31일을 넘으면 INVALID_DATE_RANGE")
+    void hourlyDashboardRejectsInvalidRange() {
+        assertThatThrownBy(() -> dashboardService.getHourlyDashboard(userId, storeId, DAY.plusDays(1), DAY))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_DATE_RANGE);
+        assertThatThrownBy(() -> dashboardService.getHourlyDashboard(userId, storeId, DAY, DAY.plusDays(31)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_DATE_RANGE);
+
+        // 31일(양 끝 포함)까지는 허용
+        assertThat(dashboardService.getHourlyDashboard(userId, storeId, DAY, DAY.plusDays(30)).hours()).hasSize(24);
+    }
+
+    @Test
+    @DisplayName("본인 매장이 아니면 시간대별 조회도 STORE_NOT_FOUND")
+    void hourlyDashboardChecksOwnership() {
+        long otherUserId = TestIds.next();
+        given(storeQuery.getOwnedStore(otherUserId, storeId))
+                .willThrow(new BusinessException(ErrorCode.STORE_NOT_FOUND));
+
+        assertThatThrownBy(() -> dashboardService.getHourlyDashboard(otherUserId, storeId, null, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.STORE_NOT_FOUND);
     }
 
     private static VisitorMetricSnapshot visitor(Long id, double averageOccupancy, int tracked, CongestionLevel level) {

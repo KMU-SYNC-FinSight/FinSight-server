@@ -147,6 +147,12 @@ public enum ErrorCode {
             HttpStatus.INTERNAL_SERVER_ERROR,
             "KAKAO_USER_INFO_REQUEST_FAILED",
             "카카오 사용자 정보 조회 중 오류가 발생했습니다."
+    ),
+
+    INVALID_DATE_RANGE(
+            HttpStatus.BAD_REQUEST,
+            "INVALID_DATE_RANGE",
+            "조회 기간이 올바르지 않습니다. 시작일은 종료일보다 늦을 수 없고, 최대 31일까지 조회할 수 있습니다."
     );
 
     private final HttpStatus status;

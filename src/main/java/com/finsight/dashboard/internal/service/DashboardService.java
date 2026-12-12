@@ -1,6 +1,11 @@
 package com.finsight.dashboard.internal.service;
 
 import com.finsight.dashboard.internal.dto.DashboardResponse;
+import com.finsight.dashboard.internal.dto.HourlyDashboardResponse;
+import com.finsight.global.exception.BusinessException;
+import com.finsight.global.exception.ErrorCode;
+import com.finsight.sales.HourlySales;
+import com.finsight.visitor.HourlyVisitors;
 import com.finsight.sales.DailySales;
 import com.finsight.sales.SalesMetricQuery;
 import com.finsight.score.ScoreQuery;
@@ -13,13 +18,23 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 @Service
 @RequiredArgsConstructor
 public class DashboardService {
+
+    private static final int HOURS_PER_DAY = 24;
+    private static final int DEFAULT_RANGE_DAYS = 7;
+    private static final int MAX_RANGE_DAYS = 31;
 
     private final StoreQuery storeQuery;
     private final ScoreQuery scoreQuery;
@@ -91,6 +106,85 @@ public class DashboardService {
                 visitorMetrics,
                 salesMetrics
         );
+    }
+
+    /**
+     * 시간대별 매출·방문을 조회 기간에 걸쳐 시간대(0~23시)끼리 합친다.
+     * 기간을 비우면 종료일은 오늘, 시작일은 종료일 6일 전(최근 7일)이다.
+     */
+    @Transactional(readOnly = true)
+    public HourlyDashboardResponse getHourlyDashboard(
+            Long userId,
+            Long storeId,
+            LocalDate from,
+            LocalDate to
+    ) {
+        // 소유권 확인
+        StoreSummary store = storeQuery.getOwnedStore(userId, storeId);
+
+        LocalDate end = to != null ? to : LocalDate.now();
+        LocalDate start = from != null ? from : end.minusDays(DEFAULT_RANGE_DAYS - 1);
+        validateDateRange(start, end);
+
+        Map<LocalDateTime, HourlySales> sales = new HashMap<>();
+        for (HourlySales s : salesMetricQuery.findHourlyByStoreId(storeId, start, end)) {
+            sales.put(s.date().atTime(s.hour(), 0), s);
+        }
+        Map<LocalDateTime, HourlyVisitors> visitors = new HashMap<>();
+        for (HourlyVisitors v : visitorMetricQuery.findHourlyByStoreId(storeId, start, end)) {
+            visitors.put(v.date().atTime(v.hour(), 0), v);
+        }
+
+        List<HourlyDashboardResponse.HourlyMetrics> hours = IntStream.range(0, HOURS_PER_DAY)
+                .mapToObj(hour -> toHourlyMetrics(hour, sales, visitors))
+                .toList();
+
+        return new HourlyDashboardResponse(store.storeId(), start, end, hours);
+    }
+
+    private HourlyDashboardResponse.HourlyMetrics toHourlyMetrics(
+            int hour,
+            Map<LocalDateTime, HourlySales> sales,
+            Map<LocalDateTime, HourlyVisitors> visitors
+    ) {
+        List<HourlySales> salesInHour = sales.values().stream()
+                .filter(s -> s.hour() == hour)
+                .toList();
+        List<HourlyVisitors> visitorsInHour = visitors.values().stream()
+                .filter(v -> v.hour() == hour)
+                .toList();
+
+        Long salesAmount = salesInHour.isEmpty() ? null
+                : salesInHour.stream().mapToLong(HourlySales::salesAmount).sum();
+        Integer transactionCount = salesInHour.isEmpty() ? null
+                : salesInHour.stream().mapToInt(HourlySales::transactionCount).sum();
+        Integer visitorCount = visitorsInHour.isEmpty() ? null
+                : visitorsInHour.stream().mapToInt(HourlyVisitors::visitorCount).sum();
+
+        // 방문객당 매출은 매출과 방문이 둘 다 있는 날짜·시간대만 쓴다.
+        // 매출은 7일치, 영상은 하루치처럼 기간이 다르면 단순 합계끼리 나눈 값이 부풀려지기 때문이다.
+        long matchedSales = 0;
+        long matchedVisitors = 0;
+        for (HourlyVisitors v : visitorsInHour) {
+            HourlySales s = sales.get(v.date().atTime(hour, 0));
+            if (s != null && v.visitorCount() > 0) {
+                matchedSales += s.salesAmount();
+                matchedVisitors += v.visitorCount();
+            }
+        }
+        Double salesPerVisitor = matchedVisitors > 0
+                ? round2((double) matchedSales / matchedVisitors)
+                : null;
+
+        return new HourlyDashboardResponse.HourlyMetrics(
+                hour, salesAmount, transactionCount, visitorCount, salesPerVisitor);
+    }
+
+    private void validateDateRange(LocalDate from, LocalDate to) {
+        if (from.isAfter(to)
+                || ChronoUnit.DAYS.between(from, to) + 1 > MAX_RANGE_DAYS) {
+            throw new BusinessException(ErrorCode.INVALID_DATE_RANGE);
+        }
     }
 
     private double round2(double v) {
