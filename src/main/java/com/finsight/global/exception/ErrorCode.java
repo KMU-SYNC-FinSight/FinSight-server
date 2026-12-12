@@ -161,6 +161,12 @@ public enum ErrorCode {
             "이 매장에서 분석 중인 영상이 많습니다. 분석이 끝난 뒤 다시 업로드해 주세요."
     ),
 
+    TOO_MANY_UPLOAD_REQUESTS(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "TOO_MANY_UPLOAD_REQUESTS",
+            "업로드 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."
+    ),
+
     VIDEO_ANALYSIS_BUSY(
             HttpStatus.SERVICE_UNAVAILABLE,
             "VIDEO_ANALYSIS_BUSY",

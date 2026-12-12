@@ -4,6 +4,7 @@ import com.finsight.TestIds;
 import com.finsight.TestcontainersConfiguration;
 import com.finsight.global.exception.BusinessException;
 import com.finsight.global.exception.ErrorCode;
+import com.finsight.global.ratelimit.UploadRateLimiter;
 import com.finsight.global.storage.FileStorage;
 import com.finsight.store.StoreQuery;
 import com.finsight.store.StoreSummary;
@@ -69,6 +70,10 @@ class UploadModuleIntegrationTests {
 
     @MockitoBean
     FileStorage fileStorage;
+
+    // global 빈이라 모듈 테스트에 뜨지 않는다. 처리율 제한은 여기서 검증하지 않는다
+    @MockitoBean
+    UploadRateLimiter uploadRateLimiter;
 
     private long userId;
     private long storeId;

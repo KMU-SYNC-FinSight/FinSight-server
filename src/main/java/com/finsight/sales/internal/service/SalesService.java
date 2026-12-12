@@ -2,6 +2,7 @@ package com.finsight.sales.internal.service;
 
 import com.finsight.global.exception.BusinessException;
 import com.finsight.global.exception.ErrorCode;
+import com.finsight.global.ratelimit.UploadRateLimiter;
 import com.finsight.global.storage.FileStorage;
 import com.finsight.sales.SalesDataChangedEvent;
 import com.finsight.sales.internal.domain.SalesHourlyMetric;
@@ -39,6 +40,7 @@ public class SalesService {
     private final SalesCsvParser salesCsvParser;
     private final FileStorage fileStorage;
     private final ApplicationEventPublisher eventPublisher;
+    private final UploadRateLimiter uploadRateLimiter;
 
     @Transactional
     public SalesUploadResponse uploadSalesCsv(
@@ -46,6 +48,9 @@ public class SalesService {
             Long storeId,
             MultipartFile file
     ) {
+        // 사용자별 업로드 처리율 제한 (영상 업로드와 버킷 공유)
+        uploadRateLimiter.consume(userId);
+
         // 1. 매장 소유권 확인
         StoreSummary store = storeQuery.getOwnedStore(userId, storeId);
 

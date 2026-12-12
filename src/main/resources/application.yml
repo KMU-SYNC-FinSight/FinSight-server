@@ -66,6 +66,10 @@ file:
     # 서버 전체 값은 analysisExecutor가 받을 수 있는 작업 수(실행 4 + 큐 50)보다 작게 둔다
     max-pending-videos: 20
     max-pending-videos-per-store: 2
+    # 업로드 API(영상·매출 CSV) 사용자별 토큰 버킷: 한 번에 capacity건까지, 이후 분당 refill-per-minute건
+    rate-limit:
+      capacity: 10
+      refill-per-minute: 5
   storage:
     type: ${FILE_STORAGE_TYPE}
 
