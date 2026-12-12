@@ -191,13 +191,14 @@ class UploadModuleIntegrationTests {
     @Test
     @DisplayName("처리 시간 제한을 넘긴 PROCESSING 업로드만 FAILED로 정리한다")
     void timedOutProcessingUploadsAreMarkedFailed() {
-        Long staleProcessing = uploadService.uploadVideo(userId, storeId, video("a.mp4"), RECORDED_AT).uploadId();
-        Long recentProcessing = uploadService.uploadVideo(userId, storeId, video("b.mp4"), RECORDED_AT).uploadId();
-        Long staleUploaded = uploadService.uploadVideo(userId, storeId, video("c.mp4"), RECORDED_AT).uploadId();
-        uploadTracker.startProcessing(staleProcessing);
-        uploadTracker.startProcessing(recentProcessing);
         // 마지막 상태 변화를 1시간 전으로 돌린다 (제한 30분)
+        // 매장당 분석 대기 제한(2건)에 걸리지 않도록 오래된 업로드는 올리자마자 시간을 돌린다
+        Long staleProcessing = uploadService.uploadVideo(userId, storeId, video("a.mp4"), RECORDED_AT).uploadId();
+        uploadTracker.startProcessing(staleProcessing);
         ageUpload(staleProcessing, 60);
+        Long recentProcessing = uploadService.uploadVideo(userId, storeId, video("b.mp4"), RECORDED_AT).uploadId();
+        uploadTracker.startProcessing(recentProcessing);
+        Long staleUploaded = uploadService.uploadVideo(userId, storeId, video("c.mp4"), RECORDED_AT).uploadId();
         ageUpload(staleUploaded, 60);
 
         uploadTimeoutService.markTimedOutUploadsFailed();

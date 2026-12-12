@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +20,18 @@ public interface DataUploadRepository extends JpaRepository<DataUpload, Long> {
     // 처리 시간 초과 정리용: 지정 시각 이후로 상태 변화가 없는 업로드
     List<DataUpload> findByProcessingStatusAndUpdatedAtBefore(
             ProcessingStatus processingStatus,
+            LocalDateTime updatedAt
+    );
+
+    // 분석 대기·진행 중인 영상 수 (동시성 제한용). 지정 시각 이후 상태 변화가 있는 것만 센다
+    long countByProcessingStatusInAndUpdatedAtAfter(
+            Collection<ProcessingStatus> processingStatuses,
+            LocalDateTime updatedAt
+    );
+
+    long countByStoreIdAndProcessingStatusInAndUpdatedAtAfter(
+            Long storeId,
+            Collection<ProcessingStatus> processingStatuses,
             LocalDateTime updatedAt
     );
 }

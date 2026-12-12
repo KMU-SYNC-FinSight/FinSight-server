@@ -33,6 +33,7 @@ public class UploadService {
     private final DataUploadRepository dataUploadRepository;
     private final FileStorage fileStorage;
     private final ApplicationEventPublisher eventPublisher;
+    private final PendingVideoLimiter pendingVideoLimiter;
 
     @Value("${file.upload.max-video-size}")
     private long maxVideoSize;
@@ -47,6 +48,9 @@ public class UploadService {
     ) {
         // 1. 매장 소유권 확인 (남의 매장/없는 매장이면 STORE_NOT_FOUND)
         StoreSummary store = storeQuery.getOwnedStore(userId, storeId);
+
+        // 분석 대기·진행 중인 영상이 많으면 저장하기 전에 거절
+        pendingVideoLimiter.checkCapacity(store.storeId());
 
         // 2. 파일 검증
         validateVideoFile(file);
