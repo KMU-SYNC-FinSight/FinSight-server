@@ -6,6 +6,7 @@ import com.finsight.upload.UploadTracker;
 import com.finsight.upload.VideoUploadedEvent;
 import com.finsight.visitor.internal.client.VideoAnalysisClient;
 import com.finsight.visitor.internal.client.dto.VideoAnalysisResult;
+import com.finsight.visitor.internal.client.dto.VisitorSegment;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.Executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,6 +106,53 @@ class VisitorModuleIntegrationTests {
     }
 
     @Test
+    @DisplayName("구간별 방문 수를 촬영 시각 기준 시간대로 묶어 저장한다 (시간 경계를 넘는 구간 포함)")
+    void segmentsAreStoredByHour(Scenario scenario) {
+        long uploadId = TestIds.next();
+        long storeId = TestIds.next();
+        // 촬영 시작 2026-11-03 13:40 → 구간 시작 13:40, 13:55, 14:10
+        LocalDateTime recordedAt = LocalDateTime.of(2026, 11, 3, 13, 40);
+        given(uploadTracker.startProcessing(uploadId)).willReturn(true);
+        given(videoAnalysisClient.analyze("videos/segments.mp4")).willReturn(analysisResult(List.of(
+                new VisitorSegment(0, 5),        // 13:40 → 13시
+                new VisitorSegment(900, 7),      // 13:55 → 13시
+                new VisitorSegment(1800, 4)      // 14:10 → 14시
+        )));
+
+        scenario.publish(new VideoUploadedEvent(uploadId, storeId, "videos/segments.mp4", recordedAt))
+                .andWaitForEventOfType(VisitorDataChangedEvent.class)
+                .matching(e -> e.storeId().equals(storeId))
+                .toArriveAndVerify(e -> assertThat(visitorMetricQuery.findHourlyByStoreId(
+                        storeId, LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 3)))
+                        .containsExactly(
+                                new HourlyVisitors(LocalDate.of(2026, 11, 3), 13, 12),
+                                new HourlyVisitors(LocalDate.of(2026, 11, 3), 14, 4)
+                        ));
+    }
+
+    @Test
+    @DisplayName("구간 정보가 없으면 영상 전체 방문 수를 촬영 시각의 시간대로 저장하고, 같은 시간대 영상끼리 합쳐 조회한다")
+    void withoutSegmentsWholeCountGoesToRecordedHour(Scenario scenario) {
+        long storeId = TestIds.next();
+        long firstUpload = TestIds.next();
+        long secondUpload = TestIds.next();
+        given(uploadTracker.startProcessing(firstUpload)).willReturn(true);
+        given(uploadTracker.startProcessing(secondUpload)).willReturn(true);
+        given(videoAnalysisClient.analyze("videos/first.mp4")).willReturn(analysisResult());    // 38명
+        given(videoAnalysisClient.analyze("videos/second.mp4")).willReturn(analysisResult());   // 38명
+
+        scenario.publish(new VideoUploadedEvent(firstUpload, storeId, "videos/first.mp4", RECORDED_AT))
+                .andWaitForStateChange(() -> visitorMetricQuery.findAllByStoreId(storeId).size() == 1)
+                .andVerify(done -> { });
+        scenario.publish(new VideoUploadedEvent(
+                        secondUpload, storeId, "videos/second.mp4", RECORDED_AT.plusMinutes(30)))
+                .andWaitForStateChange(() -> visitorMetricQuery.findAllByStoreId(storeId).size() == 2)
+                .andVerify(done -> assertThat(visitorMetricQuery.findHourlyByStoreId(
+                        storeId, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
+                        .containsExactly(new HourlyVisitors(LocalDate.of(2026, 11, 3), 14, 76)));
+    }
+
+    @Test
     @DisplayName("분석이 실패하면 업로드를 FAILED로 기록하고 지표는 저장하지 않는다")
     void analysisFailureMarksUploadFailed(Scenario scenario) {
         long uploadId = TestIds.next();
@@ -172,7 +221,11 @@ class VisitorModuleIntegrationTests {
     }
 
     private static VideoAnalysisResult analysisResult() {
-        return new VideoAnalysisResult("YOLO", "yolo11n", 4.7, 11, 38, 52.4, CongestionLevel.NORMAL);
+        return analysisResult(List.of());
+    }
+
+    private static VideoAnalysisResult analysisResult(List<VisitorSegment> segments) {
+        return new VideoAnalysisResult("YOLO", "yolo11n", 4.7, 11, 38, 52.4, CongestionLevel.NORMAL, segments);
     }
 
     private boolean markFailedCalled(long uploadId) {
