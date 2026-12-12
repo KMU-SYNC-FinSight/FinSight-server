@@ -24,8 +24,8 @@
 | `user` | 회원가입, 로그인(이메일·카카오), 토큰 발급, 내 정보 | `users` | 없음 (`PrincipalLoader` 구현) | - | global |
 | `store` | 매장 등록·조회, 소유권 확인 | `stores` | `StoreQuery`, `StoreSummary` | - | global |
 | `upload` | 파일 저장, 업로드 이력·처리 상태 | `data_uploads` | `UploadTracker`, `UploadType` | `VideoUploadedEvent` | global, store |
-| `sales` | 매출 CSV 파싱·저장 | `sales_metrics` | `SalesMetricQuery`, `DailySales` | `SalesDataChangedEvent` | global, store, upload |
-| `visitor` | 영상 AI 분석, 방문객 지표 | `visitor_metrics` | `VisitorMetricQuery`, `VisitorMetricSnapshot`, `CongestionLevel` | `VisitorDataChangedEvent` | global, upload |
+| `sales` | 매출 CSV 파싱·저장 (일자별·시간대별) | `sales_metrics`, `sales_hourly_metrics` | `SalesMetricQuery`, `DailySales`, `HourlySales` | `SalesDataChangedEvent` | global, store, upload |
+| `visitor` | 영상 AI 분석, 방문객 지표 (영상별·시간대별) | `visitor_metrics`, `visitor_hourly_metrics` | `VisitorMetricQuery`, `VisitorMetricSnapshot`, `HourlyVisitors`, `CongestionLevel` | `VisitorDataChangedEvent` | global, upload |
 | `score` | 운영 점수 계산 | `operational_scores` | `ScoreQuery`, `ScoreSnapshot`, `Grade`, `RiskLevel` | - | global, sales, visitor |
 | `dashboard` | 소상공인용 대시보드 조회 | - | 없음 | - | global, store, score, sales, visitor |
 | `report` | 금융기관용 리포트 조회 | - | 없음 | - | global, store, score |

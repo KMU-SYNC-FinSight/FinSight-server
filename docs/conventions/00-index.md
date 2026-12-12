@@ -44,8 +44,8 @@ com.finsight
 ├── user        # 회원가입, 로그인(이메일·카카오), JWT 발급 — PrincipalLoader 구현
 ├── store       # 매장 — StoreQuery, StoreSummary
 ├── upload      # 업로드 이력·상태 — UploadTracker, UploadType, VideoUploadedEvent
-├── sales       # 매출 CSV — SalesMetricQuery, DailySales, SalesDataChangedEvent
-├── visitor     # 영상 AI 분석, 방문객 지표 — VisitorMetricQuery, VisitorMetricSnapshot, VisitorDataChangedEvent
+├── sales       # 매출 CSV — SalesMetricQuery, DailySales, HourlySales, SalesDataChangedEvent
+├── visitor     # 영상 AI 분석, 방문객 지표 — VisitorMetricQuery, VisitorMetricSnapshot, HourlyVisitors, VisitorDataChangedEvent
 ├── score       # 운영 점수 — ScoreQuery, ScoreSnapshot, Grade, RiskLevel
 ├── dashboard   # 소상공인용 대시보드 조회
 └── report      # 금융기관용 리포트 조회
