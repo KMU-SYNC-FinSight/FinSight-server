@@ -21,6 +21,7 @@ import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,7 +73,7 @@ class ReportModuleIntegrationTests {
     @DisplayName("항목 점수가 기준 이상이면 항목별 긍정 근거를 모두 넣고, 이용 안내를 붙인다")
     void reportWithPositiveEvidence() {
         given(scoreQuery.findByStoreId(storeId)).willReturn(Optional.of(new ScoreSnapshot(
-                storeId, 78.4, Grade.STABLE, RiskLevel.LOW, 20.0, 15.0, 12.0, 9.0, 9.0)));
+                storeId, 78.4, Grade.STABLE, RiskLevel.LOW, 20.0, 15.0, 12.0, 9.0, 9.0, LocalDateTime.now())));
 
         ReportResponse report = reportService.getReport(userId, storeId);
 
@@ -95,7 +96,7 @@ class ReportModuleIntegrationTests {
     @DisplayName("항목 점수가 기준 미만이면 매출 변동 근거만 남고, 위험 등급에도 이용 안내를 붙인다")
     void reportWithWeakEvidence() {
         given(scoreQuery.findByStoreId(storeId)).willReturn(Optional.of(new ScoreSnapshot(
-                storeId, 40.0, Grade.RISK, RiskLevel.HIGH, 10.0, 14.9, 11.9, 8.9, 8.9)));
+                storeId, 40.0, Grade.RISK, RiskLevel.HIGH, 10.0, 14.9, 11.9, 8.9, 8.9, LocalDateTime.now())));
 
         ReportResponse report = reportService.getReport(userId, storeId);
 

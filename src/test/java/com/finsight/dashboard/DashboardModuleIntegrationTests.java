@@ -30,6 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -75,8 +76,9 @@ class DashboardModuleIntegrationTests {
     @Test
     @DisplayName("점수·최신 방문 지표·매출 합계·방문객당 매출을 조합한다")
     void composesDashboard() {
+        LocalDateTime calculatedAt = LocalDateTime.of(2026, 11, 3, 14, 5, 12);
         given(scoreQuery.findByStoreId(storeId)).willReturn(Optional.of(new ScoreSnapshot(
-                storeId, 78.4, Grade.STABLE, RiskLevel.LOW, 20.0, 15.0, 16.0, 15.0, 12.4)));
+                storeId, 78.4, Grade.STABLE, RiskLevel.LOW, 20.0, 15.0, 16.0, 15.0, 12.4, calculatedAt)));
         given(visitorMetricQuery.findAllByStoreId(storeId)).willReturn(List.of(
                 visitor(2L, 6.0, 40, CongestionLevel.HIGH),
                 visitor(1L, 4.7, 38, CongestionLevel.NORMAL)
@@ -93,6 +95,7 @@ class DashboardModuleIntegrationTests {
         assertThat(response.operationScore()).isEqualTo(78.4);
         assertThat(response.grade()).isEqualTo("STABLE");
         assertThat(response.riskLevel()).isEqualTo("LOW");
+        assertThat(response.scoreCalculatedAt()).isEqualTo(calculatedAt);
         // 방문 지표는 가장 최근(id가 큰) 스냅샷
         assertThat(response.visitorMetrics()).isEqualTo(
                 new DashboardResponse.VisitorMetrics(6.0, 11, 40, 52.4, CongestionLevel.HIGH));
@@ -114,6 +117,7 @@ class DashboardModuleIntegrationTests {
         assertThat(response.operationScore()).isNull();
         assertThat(response.grade()).isNull();
         assertThat(response.riskLevel()).isNull();
+        assertThat(response.scoreCalculatedAt()).isNull();
         assertThat(response.visitorMetrics()).isNull();
         assertThat(response.salesMetrics()).isNull();
     }

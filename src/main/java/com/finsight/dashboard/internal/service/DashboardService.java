@@ -103,6 +103,7 @@ public class DashboardService {
                 scoreOpt.map(ScoreSnapshot::score).orElse(null),
                 scoreOpt.map(s -> s.grade().name()).orElse(null),
                 scoreOpt.map(s -> s.riskLevel().name()).orElse(null),
+                scoreOpt.map(ScoreSnapshot::calculatedAt).orElse(null),
                 visitorMetrics,
                 salesMetrics
         );
