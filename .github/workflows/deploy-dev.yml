@@ -1,6 +1,6 @@
 name: Deploy Dev
 
-# main push → check → 이미지 빌드 → GHCR push. EC2 배포 단계는 후속 작업에서 추가한다
+# main push → check → 이미지 빌드 → GHCR push → EC2 컨테이너 교체
 on:
   push:
     branches: [main]
@@ -66,3 +66,69 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      # 이번 커밋의 고정 태그(dev-<sha>)로 교체한다. 기동 확인에 실패하면 이전 이미지로 되돌린다
+      - name: Deploy to EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:dev-${GITHUB_SHA::7}"
+          ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" "bash -s -- $IMAGE" <<'EOF'
+          set -euo pipefail
+          NEW_IMAGE="$1"
+          NAME=finsight
+
+          start() {
+            docker rm -f "$NAME" >/dev/null 2>&1 || true
+            docker run -d \
+              --name "$NAME" \
+              --restart unless-stopped \
+              -p 127.0.0.1:8080:8080 \
+              --env-file /opt/finsight/.env \
+              -e JAVA_OPTS="-Xms256m -Xmx512m" \
+              -v /opt/finsight/uploads:/app/uploads \
+              "$1" >/dev/null
+          }
+
+          healthy() {
+            for _ in $(seq 1 40); do
+              curl -fs -o /dev/null http://127.0.0.1:8080/v3/api-docs && return 0
+              sleep 3
+            done
+            return 1
+          }
+
+          docker pull "$NEW_IMAGE"
+          PREV_IMAGE=$(docker inspect --format '{{.Image}}' "$NAME" 2>/dev/null || true)
+
+          start "$NEW_IMAGE"
+          if healthy; then
+            echo "배포 성공: $NEW_IMAGE"
+            docker image prune -af >/dev/null
+            exit 0
+          fi
+
+          echo "기동 실패. 최근 로그:"
+          docker logs --tail 50 "$NAME" || true
+          if [ -n "$PREV_IMAGE" ]; then
+            start "$PREV_IMAGE"
+            healthy && echo "이전 이미지로 복구함" || echo "이전 이미지 복구도 실패"
+          fi
+          exit 1
+          EOF
