@@ -112,7 +112,7 @@ com.finsight.{모듈}
 
 | 이벤트 | 발행 | 구독 | 처리 |
 | --- | --- | --- | --- |
-| `VideoUploadedEvent` | upload | visitor | 영상 AI 분석 → 방문객 지표 저장 → 업로드 COMPLETED |
+| `VideoUploadedEvent` | upload | visitor | 분석 시작(`UPLOADED`일 때만) → 영상 AI 분석 → 방문객 지표 저장 → 업로드 COMPLETED |
 | `VisitorDataChangedEvent` | visitor | score | 운영 점수 재계산 |
 | `SalesDataChangedEvent` | sales | score | 운영 점수 재계산 |
 
@@ -122,4 +122,26 @@ com.finsight.{모듈}
   실패한 건은 `COMPLETION_DATE`가 비어 있는 채로 남는다.
 - 저장소는 **JDBC**를 쓴다. JPA 저장소는 `ddl-auto`가 `serialized_event`를 `VARCHAR(255)`로 만들어 파일 경로가 든 이벤트를 저장하지 못했다.
   JDBC 저장소는 Modulith가 제공하는 MySQL 스키마(`VARCHAR(4000)`)로 테이블을 만든다 (`spring.modulith.events.jdbc.schema-initialization.enabled=true`).
-- 미완료 이벤트는 재시작해도 자동으로 다시 처리하지 않는다 (기본값). 완료된 기록도 지우지 않고 쌓이므로, 운영이 길어지면 정리 정책을 정한다.
+- 재처리·정리는 `global.event.EventPublicationMaintenance`가 주기 작업(`@Scheduled`, `global.config.SchedulingConfig`)으로 한다. 값은 `application.yml`의 `event-publication.*`.
+
+| 정책 | 기본값 | 내용 |
+| --- | --- | --- |
+| 미완료 이벤트 재처리 | 5분마다 | 발행 후 **15분 ~ 24시간** 사이인 미완료 이벤트를 다시 처리한다 |
+| 재처리 하한 15분 | `resubmit.older-than` | 아직 처리 중일 수 있는 이벤트를 건드리지 않는다. 영상 분석이 최대 10분 걸리므로 그보다 길게 둔다 |
+| 재처리 상한 24시간 | `resubmit.within` | 그보다 오래된 미완료 이벤트는 계속 실패하는 것으로 보고 자동 재처리에서 뺀다. 테이블에 남으므로 직접 확인한다 |
+| 완료 기록 정리 | 매일 04:00 | 완료된 지 7일 지난 기록을 지운다 (`completed-retention`) |
+
+- 재시작 시 일괄 재발행(`spring.modulith.events.republish-outstanding-events-on-restart`)은 쓰지 않는다. 상한이 없어 계속 실패하는 이벤트까지 재시작마다 다시 돌기 때문이다. 재시작 뒤에도 위 주기 작업이 같은 기준으로 처리한다.
+- **리스너는 재처리돼도 결과가 같아야 한다.** 새 리스너를 추가하면 같은 이벤트를 두 번 받아도 안전한지 확인한다.
+    - 점수 재계산: 매장의 전체 데이터로 다시 계산해 한 행을 갱신하므로 멱등이다. 첫 계산이 동시에 돌아 unique 충돌로 실패한 쪽도 재처리 때 갱신 경로로 처리된다.
+    - 영상 분석: `UploadTracker.startProcessing()`이 업로드가 `UPLOADED`일 때만 true를 돌려준다(행 잠금). 이미 처리 중이거나 끝났으면 분석을 건너뛴다.
+- 분석 도중 재시작돼 `PROCESSING`에 멈춘 업로드는 다시 분석되지 않는다. `upload.internal.service.UploadTimeoutService`가 마지막 상태 변화 후 30분(`file.upload.processing-timeout`)이 지난 `PROCESSING` 업로드를 `FAILED`로 정리한다.
+- 서버가 한 대라는 전제다. 여러 인스턴스로 늘리면 주기 작업이 중복 실행되므로 분산 잠금(ShedLock 등)을 검토한다.
+- 계속 실패한 이벤트 확인:
+
+```sql
+SELECT ID, EVENT_TYPE, LISTENER_ID, PUBLICATION_DATE, SERIALIZED_EVENT
+FROM EVENT_PUBLICATION
+WHERE COMPLETION_DATE IS NULL
+ORDER BY PUBLICATION_DATE;
+```

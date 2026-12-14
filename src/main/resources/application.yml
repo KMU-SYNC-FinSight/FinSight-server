@@ -28,6 +28,15 @@ spring:
         schema-initialization:
           enabled: true   # EVENT_PUBLICATION 테이블이 없으면 시작할 때 만든다
 
+# 이벤트 발행 기록 재처리·정리 정책 (global.event.EventPublicationMaintenance). 기간은 ISO-8601 형식
+event-publication:
+  resubmit:
+    interval: PT5M      # 미완료 이벤트 재처리 주기
+    older-than: PT15M   # 발행 후 이만큼 지난 미완료 이벤트만 재처리 (처리 중일 수 있는 영상 분석 최대 10분보다 길게)
+    within: PT24H       # 발행 후 이만큼 지난 미완료 이벤트는 자동 재처리하지 않는다 (계속 실패하는 이벤트)
+  completed-retention: P7D        # 완료된 발행 기록 보관 기간
+  cleanup-cron: "0 0 4 * * *"     # 완료 기록 정리 시각 (매일 04:00, Asia/Seoul)
+
 springdoc:
   api-docs:
     path: /v3/api-docs
@@ -50,6 +59,9 @@ file:
   upload:
     local-dir: ${FILE_UPLOAD_DIR}
     max-video-size: 209715200
+    # PROCESSING인 채로 이 시간 넘게 상태 변화가 없으면 FAILED로 정리한다 (AI 분석 최대 대기 10분보다 길게)
+    processing-timeout: PT30M
+    processing-timeout-check-interval: PT5M
   storage:
     type: ${FILE_STORAGE_TYPE}
 

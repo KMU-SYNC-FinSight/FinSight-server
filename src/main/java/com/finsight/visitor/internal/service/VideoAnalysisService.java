@@ -25,16 +25,22 @@ public class VideoAnalysisService {
      * <p>AI 분석은 최대 몇 분 걸리므로 트랜잭션 없이 analysisExecutor에서 돌리고,
      * 상태 변경과 결과 저장은 각각 짧은 트랜잭션으로 바로 커밋한다.
      * 리스너 전체를 한 트랜잭션으로 감싸는 {@code @ApplicationModuleListener}를 쓰지 않는 이유다.
+     *
+     * <p>실패한 이벤트는 다시 처리될 수 있으므로, 업로드가 UPLOADED일 때만 분석을 시작한다.
+     * 분석 시작 전 상태 변경이 실패하면 예외를 그대로 던져 이벤트 발행 기록을 미완료로 남긴다 (나중에 다시 처리된다).
      */
     @Async("analysisExecutor")
     @TransactionalEventListener
     public void on(VideoUploadedEvent event) {
         Long uploadId = event.uploadId();
 
-        try {
-            // 1. PROCESSING → 즉시 커밋 (별도 트랜잭션)
-            uploadTracker.markProcessing(uploadId);
+        // 1. UPLOADED → PROCESSING, 즉시 커밋 (별도 트랜잭션). 이미 처리 중이거나 끝났으면 건너뛴다
+        if (!uploadTracker.startProcessing(uploadId)) {
+            log.info("이미 처리 중이거나 끝난 업로드라 영상 분석을 건너뜀: uploadId={}", uploadId);
+            return;
+        }
 
+        try {
             // 2. AI 분석 (트랜잭션 밖에서 오래 걸림)
             VideoAnalysisResult result =
                     videoAnalysisClient.analyze(event.storedFilePath());

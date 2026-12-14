@@ -218,7 +218,7 @@ public class StoreController {
 @Async("analysisExecutor")
 @TransactionalEventListener
 public void on(VideoUploadedEvent event) {
-    uploadTracker.markProcessing(uploadId);                       // 짧은 트랜잭션, 바로 커밋
+    if (!uploadTracker.startProcessing(uploadId)) return;         // 짧은 트랜잭션, 바로 커밋 (UPLOADED일 때만)
     VideoAnalysisResult result =
             videoAnalysisClient.analyze(event.storedFilePath());   // 트랜잭션 밖
     visitorMetricService.saveAnalysisResult(event, result);       // 저장 + COMPLETED 한 트랜잭션

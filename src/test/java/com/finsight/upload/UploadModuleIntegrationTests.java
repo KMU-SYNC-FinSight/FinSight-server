@@ -11,11 +11,13 @@ import com.finsight.upload.internal.domain.ProcessingStatus;
 import com.finsight.upload.internal.dto.UploadStatusResponse;
 import com.finsight.upload.internal.dto.VideoUploadResponse;
 import com.finsight.upload.internal.service.UploadService;
+import com.finsight.upload.internal.service.UploadTimeoutService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.AssertablePublishedEvents;
@@ -23,6 +25,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,6 +57,12 @@ class UploadModuleIntegrationTests {
 
     @Autowired
     UploadTracker uploadTracker;
+
+    @Autowired
+    UploadTimeoutService uploadTimeoutService;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     StoreQuery storeQuery;
@@ -112,7 +127,7 @@ class UploadModuleIntegrationTests {
     void trackerRecordsFailure() {
         Long uploadId = uploadService.uploadVideo(userId, storeId, video("store.mp4"), RECORDED_AT).uploadId();
 
-        uploadTracker.markProcessing(uploadId);
+        assertThat(uploadTracker.startProcessing(uploadId)).isTrue();
         assertThat(status(uploadId).processingStatus()).isEqualTo(ProcessingStatus.PROCESSING);
 
         uploadTracker.markFailed(uploadId, "영상 분석 중 오류가 발생했습니다.");
@@ -126,10 +141,79 @@ class UploadModuleIntegrationTests {
     void trackerRecordsCompletion() {
         Long uploadId = uploadService.uploadVideo(userId, storeId, video("store.mp4"), RECORDED_AT).uploadId();
 
-        uploadTracker.markProcessing(uploadId);
+        uploadTracker.startProcessing(uploadId);
         uploadTracker.markCompleted(uploadId);
 
         assertThat(status(uploadId).processingStatus()).isEqualTo(ProcessingStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("분석 시작은 UPLOADED일 때 한 번만 성공하고, 처리 중이거나 끝난 업로드는 false를 돌려준다")
+    void startProcessingSucceedsOnlyOnce() {
+        Long uploadId = uploadService.uploadVideo(userId, storeId, video("store.mp4"), RECORDED_AT).uploadId();
+
+        assertThat(uploadTracker.startProcessing(uploadId)).isTrue();
+        assertThat(uploadTracker.startProcessing(uploadId)).isFalse();   // PROCESSING
+
+        uploadTracker.markCompleted(uploadId);
+        assertThat(uploadTracker.startProcessing(uploadId)).isFalse();   // COMPLETED
+        assertThat(status(uploadId).processingStatus()).isEqualTo(ProcessingStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("같은 업로드의 분석 시작이 동시에 요청돼도 한쪽만 성공한다")
+    void concurrentStartProcessingAllowsOnlyOne() throws Exception {
+        Long uploadId = uploadService.uploadVideo(userId, storeId, video("store.mp4"), RECORDED_AT).uploadId();
+        int threads = 4;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(1);
+        try {
+            List<Future<Boolean>> results = IntStream.range(0, threads)
+                    .mapToObj(i -> executor.submit(() -> {
+                        ready.await();
+                        return uploadTracker.startProcessing(uploadId);
+                    }))
+                    .toList();
+            ready.countDown();
+
+            long started = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get(10, TimeUnit.SECONDS)) {
+                    started++;
+                }
+            }
+            assertThat(started).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("처리 시간 제한을 넘긴 PROCESSING 업로드만 FAILED로 정리한다")
+    void timedOutProcessingUploadsAreMarkedFailed() {
+        Long staleProcessing = uploadService.uploadVideo(userId, storeId, video("a.mp4"), RECORDED_AT).uploadId();
+        Long recentProcessing = uploadService.uploadVideo(userId, storeId, video("b.mp4"), RECORDED_AT).uploadId();
+        Long staleUploaded = uploadService.uploadVideo(userId, storeId, video("c.mp4"), RECORDED_AT).uploadId();
+        uploadTracker.startProcessing(staleProcessing);
+        uploadTracker.startProcessing(recentProcessing);
+        // 마지막 상태 변화를 1시간 전으로 돌린다 (제한 30분)
+        ageUpload(staleProcessing, 60);
+        ageUpload(staleUploaded, 60);
+
+        uploadTimeoutService.markTimedOutUploadsFailed();
+
+        UploadStatusResponse failed = status(staleProcessing);
+        assertThat(failed.processingStatus()).isEqualTo(ProcessingStatus.FAILED);
+        assertThat(failed.errorMessage()).isEqualTo("영상 분석 시간이 초과되었습니다. 영상을 다시 업로드해 주세요.");
+        assertThat(status(recentProcessing).processingStatus()).isEqualTo(ProcessingStatus.PROCESSING);
+        // UPLOADED는 이벤트 재처리로 분석될 수 있으므로 건드리지 않는다
+        assertThat(status(staleUploaded).processingStatus()).isEqualTo(ProcessingStatus.UPLOADED);
+    }
+
+    private void ageUpload(Long uploadId, int minutes) {
+        jdbcTemplate.update(
+                "UPDATE data_uploads SET updated_at = ? WHERE id = ?",
+                LocalDateTime.now().minusMinutes(minutes), uploadId);
     }
 
     @Test
