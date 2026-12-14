@@ -43,7 +43,8 @@ public class DashboardController {
     @Operation(
             summary = "시간대별 매출·방문 조회",
             description = "조회 기간의 시간대(0~23시)별 매출, 거래 건수, 방문객 수, 방문객당 매출을 조회합니다. "
-                    + "같은 시간대끼리 기간 전체를 합칩니다. 기간을 비우면 최근 7일이고, 최대 31일까지 조회할 수 있습니다. "
+                    + "같은 시간대끼리 기간 전체를 합칩니다. 기간을 비우면 시간대별 데이터가 있는 마지막 날짜까지 7일이고, "
+                    + "최대 31일까지 조회할 수 있습니다. "
                     + "본인 소유 매장만 조회할 수 있습니다."
     )
     @GetMapping("/api/stores/{storeId}/dashboard/hourly")
@@ -53,7 +54,10 @@ public class DashboardController {
             @PathVariable Long storeId,
             @Parameter(description = "조회 시작일 (yyyy-MM-dd, 포함). 비우면 종료일 6일 전", example = "2026-11-01")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @Parameter(description = "조회 종료일 (yyyy-MM-dd, 포함). 비우면 오늘", example = "2026-11-07")
+            @Parameter(
+                    description = "조회 종료일 (yyyy-MM-dd, 포함). 비우면 시작일 6일 뒤, 시작일도 비우면 시간대별 데이터가 있는 마지막 날짜 (없으면 오늘)",
+                    example = "2026-11-07"
+            )
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
     ) {
         HourlyDashboardResponse response =

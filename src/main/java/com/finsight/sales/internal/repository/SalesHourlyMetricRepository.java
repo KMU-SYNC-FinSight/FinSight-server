@@ -20,6 +20,9 @@ public interface SalesHourlyMetricRepository extends JpaRepository<SalesHourlyMe
     List<SalesHourlyMetric> findByStoreIdAndMetricDateBetweenOrderByMetricDateAscMetricHourAsc(
             Long storeId, LocalDate from, LocalDate to);
 
+    // 시간대별 매출이 있는 마지막 날짜
+    Optional<SalesHourlyMetric> findFirstByStoreIdOrderByMetricDateDesc(Long storeId);
+
     // 일자별 CSV로 덮어쓴 날짜의 시간대 내역 삭제
     void deleteByStoreIdAndMetricDate(Long storeId, LocalDate metricDate);
 }

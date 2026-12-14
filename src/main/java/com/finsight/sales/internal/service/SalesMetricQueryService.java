@@ -3,6 +3,7 @@ package com.finsight.sales.internal.service;
 import com.finsight.sales.DailySales;
 import com.finsight.sales.HourlySales;
 import com.finsight.sales.SalesMetricQuery;
+import com.finsight.sales.internal.domain.SalesHourlyMetric;
 import com.finsight.sales.internal.repository.SalesHourlyMetricRepository;
 import com.finsight.sales.internal.repository.SalesMetricRepository;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -44,5 +46,11 @@ public class SalesMetricQueryService implements SalesMetricQuery {
                         metric.getTransactionCount()
                 ))
                 .toList();
+    }
+
+    @Override
+    public Optional<LocalDate> findLatestHourlyDate(Long storeId) {
+        return salesHourlyMetricRepository.findFirstByStoreIdOrderByMetricDateDesc(storeId)
+                .map(SalesHourlyMetric::getMetricDate);
     }
 }

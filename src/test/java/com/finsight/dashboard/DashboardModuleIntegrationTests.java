@@ -30,6 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -75,8 +76,9 @@ class DashboardModuleIntegrationTests {
     @Test
     @DisplayName("점수·최신 방문 지표·매출 합계·방문객당 매출을 조합한다")
     void composesDashboard() {
+        LocalDateTime calculatedAt = LocalDateTime.of(2026, 11, 3, 14, 5, 12);
         given(scoreQuery.findByStoreId(storeId)).willReturn(Optional.of(new ScoreSnapshot(
-                storeId, 78.4, Grade.STABLE, RiskLevel.LOW, 20.0, 15.0, 16.0, 15.0, 12.4)));
+                storeId, 78.4, Grade.STABLE, RiskLevel.LOW, 20.0, 15.0, 16.0, 15.0, 12.4, calculatedAt)));
         given(visitorMetricQuery.findAllByStoreId(storeId)).willReturn(List.of(
                 visitor(2L, 6.0, 40, CongestionLevel.HIGH),
                 visitor(1L, 4.7, 38, CongestionLevel.NORMAL)
@@ -93,6 +95,7 @@ class DashboardModuleIntegrationTests {
         assertThat(response.operationScore()).isEqualTo(78.4);
         assertThat(response.grade()).isEqualTo("STABLE");
         assertThat(response.riskLevel()).isEqualTo("LOW");
+        assertThat(response.scoreCalculatedAt()).isEqualTo(calculatedAt);
         // 방문 지표는 가장 최근(id가 큰) 스냅샷
         assertThat(response.visitorMetrics()).isEqualTo(
                 new DashboardResponse.VisitorMetrics(6.0, 11, 40, 52.4, CongestionLevel.HIGH));
@@ -114,6 +117,7 @@ class DashboardModuleIntegrationTests {
         assertThat(response.operationScore()).isNull();
         assertThat(response.grade()).isNull();
         assertThat(response.riskLevel()).isNull();
+        assertThat(response.scoreCalculatedAt()).isNull();
         assertThat(response.visitorMetrics()).isNull();
         assertThat(response.salesMetrics()).isNull();
     }
@@ -175,12 +179,30 @@ class DashboardModuleIntegrationTests {
     }
 
     @Test
-    @DisplayName("기간을 비우면 오늘까지 최근 7일을 조회한다")
-    void hourlyDashboardDefaultsToLastSevenDays() {
+    @DisplayName("기간을 비우면 시간대별 매출·방문 중 더 늦은 날짜까지 7일을 조회한다")
+    void hourlyDashboardDefaultsToLatestDataDate() {
+        given(salesMetricQuery.findLatestHourlyDate(storeId)).willReturn(Optional.of(DAY.plusDays(9)));
+        given(visitorMetricQuery.findLatestHourlyDate(storeId)).willReturn(Optional.of(DAY.plusDays(4)));
+
         HourlyDashboardResponse response = dashboardService.getHourlyDashboard(userId, storeId, null, null);
 
-        assertThat(response.to()).isEqualTo(LocalDate.now());
-        assertThat(response.from()).isEqualTo(LocalDate.now().minusDays(6));
+        assertThat(response.to()).isEqualTo(DAY.plusDays(9));
+        assertThat(response.from()).isEqualTo(DAY.plusDays(3));
+    }
+
+    @Test
+    @DisplayName("시간대별 데이터가 없으면 오늘까지, 시작일만 주면 시작일부터 7일을 조회한다")
+    void hourlyDashboardDefaultRangeFallbacks() {
+        given(salesMetricQuery.findLatestHourlyDate(storeId)).willReturn(Optional.empty());
+        given(visitorMetricQuery.findLatestHourlyDate(storeId)).willReturn(Optional.empty());
+
+        HourlyDashboardResponse noData = dashboardService.getHourlyDashboard(userId, storeId, null, null);
+        assertThat(noData.to()).isEqualTo(LocalDate.now());
+        assertThat(noData.from()).isEqualTo(LocalDate.now().minusDays(6));
+
+        HourlyDashboardResponse fromOnly = dashboardService.getHourlyDashboard(userId, storeId, DAY, null);
+        assertThat(fromOnly.from()).isEqualTo(DAY);
+        assertThat(fromOnly.to()).isEqualTo(DAY.plusDays(6));
     }
 
     @Test

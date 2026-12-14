@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -103,6 +104,7 @@ public class DashboardService {
                 scoreOpt.map(ScoreSnapshot::score).orElse(null),
                 scoreOpt.map(s -> s.grade().name()).orElse(null),
                 scoreOpt.map(s -> s.riskLevel().name()).orElse(null),
+                scoreOpt.map(ScoreSnapshot::calculatedAt).orElse(null),
                 visitorMetrics,
                 salesMetrics
         );
@@ -110,7 +112,8 @@ public class DashboardService {
 
     /**
      * 시간대별 매출·방문을 조회 기간에 걸쳐 시간대(0~23시)끼리 합친다.
-     * 기간을 비우면 종료일은 오늘, 시작일은 종료일 6일 전(최근 7일)이다.
+     * 종료일을 비우면 시작일 6일 뒤, 시작일도 비우면 시간대별 매출·방문 데이터가 있는 마지막 날짜(없으면 오늘)다.
+     * 시작일을 비우면 종료일 6일 전이다. 지난 기간 데이터만 올린 매장도 기간을 고르지 않고 볼 수 있게 하려는 것이다.
      */
     @Transactional(readOnly = true)
     public HourlyDashboardResponse getHourlyDashboard(
@@ -122,7 +125,9 @@ public class DashboardService {
         // 소유권 확인
         StoreSummary store = storeQuery.getOwnedStore(userId, storeId);
 
-        LocalDate end = to != null ? to : LocalDate.now();
+        LocalDate end = to != null ? to
+                : from != null ? from.plusDays(DEFAULT_RANGE_DAYS - 1)
+                : latestHourlyDate(storeId);
         LocalDate start = from != null ? from : end.minusDays(DEFAULT_RANGE_DAYS - 1);
         validateDateRange(start, end);
 
@@ -178,6 +183,16 @@ public class DashboardService {
 
         return new HourlyDashboardResponse.HourlyMetrics(
                 hour, salesAmount, transactionCount, visitorCount, salesPerVisitor);
+    }
+
+    // 시간대별 매출·방문 중 더 늦은 날짜. 둘 다 없으면 오늘
+    private LocalDate latestHourlyDate(Long storeId) {
+        return Stream.of(
+                        salesMetricQuery.findLatestHourlyDate(storeId),
+                        visitorMetricQuery.findLatestHourlyDate(storeId))
+                .flatMap(Optional::stream)
+                .max(Comparator.naturalOrder())
+                .orElseGet(LocalDate::now);
     }
 
     private void validateDateRange(LocalDate from, LocalDate to) {

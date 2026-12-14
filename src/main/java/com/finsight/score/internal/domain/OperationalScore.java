@@ -16,6 +16,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 @Entity
 // 매장당 점수는 한 행. 점수 재계산이 이벤트로 비동기 실행되면서 같은 매장 재계산이 겹칠 수 있어 DB에서 중복을 막는다.
 @Table(
@@ -65,6 +67,10 @@ public class OperationalScore extends BaseTimeEntity {
     @Column(name = "volatility_score")
     private Double volatilityScore;
 
+    // 마지막으로 점수를 계산한 시각. 값이 같아도 재계산할 때마다 바뀐다 (updatedAt은 값이 바뀔 때만 바뀜)
+    @Column(name = "calculated_at")
+    private LocalDateTime calculatedAt;
+
     public static OperationalScore create(
             Long storeId,
             double score,
@@ -86,6 +92,7 @@ public class OperationalScore extends BaseTimeEntity {
         s.salesEfficiencyScore = salesEfficiencyScore;
         s.businessContinuityScore = businessContinuityScore;
         s.volatilityScore = volatilityScore;
+        s.calculatedAt = LocalDateTime.now();
         return s;
     }
 
@@ -107,5 +114,6 @@ public class OperationalScore extends BaseTimeEntity {
         this.salesEfficiencyScore = salesEfficiencyScore;
         this.businessContinuityScore = businessContinuityScore;
         this.volatilityScore = volatilityScore;
+        this.calculatedAt = LocalDateTime.now();
     }
 }

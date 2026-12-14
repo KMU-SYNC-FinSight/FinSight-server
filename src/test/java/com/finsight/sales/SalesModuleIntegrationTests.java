@@ -180,6 +180,7 @@ class SalesModuleIntegrationTests {
                 new DailySales(LocalDate.of(2026, 11, 1), 170_000, 15),
                 new DailySales(LocalDate.of(2026, 11, 2), 80_000, 7)
         );
+        assertThat(salesMetricQuery.findLatestHourlyDate(storeId)).hasValue(LocalDate.of(2026, 11, 2));
     }
 
     @Test

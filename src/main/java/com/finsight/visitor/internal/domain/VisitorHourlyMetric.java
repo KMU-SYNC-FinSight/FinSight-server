@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
@@ -25,6 +26,10 @@ import java.time.LocalDate;
                         name = "uk_visitor_hourly_upload_date_hour",
                         columnNames = {"data_upload_id", "metric_date", "metric_hour"}
                 )
+        },
+        // 매장별 기간 조회와 마지막 날짜 조회용
+        indexes = {
+                @Index(name = "idx_visitor_hourly_store_date", columnList = "store_id, metric_date")
         }
 )
 @Getter
