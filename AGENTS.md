@@ -2,7 +2,7 @@
 
 AI 코딩 에이전트가 이 저장소에서 작업할 때 참고하는 가이드다.
 
-Java 17 + Spring Boot 3.5 + Spring Modulith 기반 모듈러 모놀리스(단일 Gradle 모듈). 소상공인 매장의 매출·방문객 데이터로 운영 점수를 산출해 소상공인용 대시보드와 금융기관용 리포트를 제공한다. DB는 MySQL 8.x이고, 스키마는 JPA `ddl-auto: update`로 관리한다(Flyway 없음).
+Java 17 + Spring Boot 3.5 + Spring Modulith 기반 모듈러 모놀리스(단일 Gradle 모듈). 소상공인 매장의 매출·방문객 데이터로 운영 점수를 산출해 소상공인용 대시보드와 금융기관용 리포트를 제공한다. DB는 Supabase PostgreSQL(로컬·테스트는 PostgreSQL 17 컨테이너)이고, 스키마는 JPA `ddl-auto: update`로 관리한다(Flyway 없음).
 
 ## 작업 원칙
 

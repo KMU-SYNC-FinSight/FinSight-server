@@ -38,8 +38,8 @@ dependencies {
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
 
-    // MySQL
-    runtimeOnly 'com.mysql:mysql-connector-j'
+    // PostgreSQL (Supabase)
+    runtimeOnly 'org.postgresql:postgresql'
 
     // Cache
     implementation 'org.springframework.boot:spring-boot-starter-cache'
@@ -64,10 +64,10 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
-    // 통합 테스트용 MySQL을 Docker 컨테이너로 띄운다 (운영과 같은 MySQL 8.4, Modulith 이벤트 스키마도 MySQL용으로 생성)
+    // 통합 테스트용 PostgreSQL을 Docker 컨테이너로 띄운다 (Supabase와 같은 PostgreSQL 17, Modulith 이벤트 스키마도 PostgreSQL용으로 생성)
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:junit-jupiter'
-    testImplementation 'org.testcontainers:mysql'
+    testImplementation 'org.testcontainers:postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'

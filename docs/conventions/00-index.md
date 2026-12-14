@@ -4,7 +4,7 @@ Java 17 + Spring Boot 3.5 + Spring Modulith 기반 모듈러 모놀리스의 개
 
 **핵심 전제**
 - 소상공인(`OWNER`)이 매장을 등록하고 매출 CSV·매장 영상을 올리면, 매출·방문객 지표로 운영 점수를 계산해 소상공인용 대시보드와 금융기관용 리포트로 보여준다.
-- 언어 Java 17, DB MySQL 8.x. 스키마는 JPA `ddl-auto: update`로 관리한다(Flyway 없음).
+- 언어 Java 17, DB Supabase PostgreSQL(로컬·테스트는 PostgreSQL 17 컨테이너). 스키마는 JPA `ddl-auto: update`로 관리한다(Flyway 없음).
 - 단일 Gradle 모듈. `com.finsight` 바로 아래 패키지 하나가 Spring Modulith 모듈 하나이고, 경계는 `ModularityTests`(`verify()`)로 강제한다.
 - 모듈 간 동기 조회는 공개 API(`…Query`), 다른 모듈의 후속 처리는 이벤트(`@ApplicationModuleListener`, `EVENT_PUBLICATION` 기록)로 한다.
 - 인가는 역할이 아니라 매장 소유권(`StoreQuery`)으로 한다.

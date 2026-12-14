@@ -121,7 +121,7 @@ com.finsight.{모듈}
 - Spring Modulith가 이벤트 발행을 `EVENT_PUBLICATION` 테이블에 남기고, 리스너가 성공하면 `COMPLETION_DATE`를 채운다.
   실패한 건은 `COMPLETION_DATE`가 비어 있는 채로 남는다.
 - 저장소는 **JDBC**를 쓴다. JPA 저장소는 `ddl-auto`가 `serialized_event`를 `VARCHAR(255)`로 만들어 파일 경로가 든 이벤트를 저장하지 못했다.
-  JDBC 저장소는 Modulith가 제공하는 MySQL 스키마(`VARCHAR(4000)`)로 테이블을 만든다 (`spring.modulith.events.jdbc.schema-initialization.enabled=true`).
+  JDBC 저장소는 Modulith가 제공하는 PostgreSQL 스키마(`serialized_event`는 `TEXT`)로 테이블을 만든다 (`spring.modulith.events.jdbc.schema-initialization.enabled=true`).
 - 재처리·정리는 `global.event.EventPublicationMaintenance`가 주기 작업(`@Scheduled`, `global.config.SchedulingConfig`)으로 한다. 값은 `application.yml`의 `event-publication.*`.
 
 | 정책 | 기본값 | 내용 |

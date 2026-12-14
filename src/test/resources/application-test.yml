@@ -4,7 +4,7 @@
 
 spring:
   datasource:
-    url: jdbc:mysql://localhost:3306/test   # @ServiceConnection이 실제 컨테이너 주소로 덮어쓴다
+    url: jdbc:postgresql://localhost:5432/test   # @ServiceConnection이 실제 컨테이너 주소로 덮어쓴다
 
 logging:
   level:
