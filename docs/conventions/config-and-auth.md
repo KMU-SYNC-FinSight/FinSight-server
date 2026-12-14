@@ -54,7 +54,7 @@ public JwtTokenProvider(
 ) { ... }
 ```
 
-- 운영 정책 값은 환경변수 없이 yml에 직접 적는다: `file.upload.processing-timeout`(처리 시간 제한), `event-publication.*`(이벤트 재처리·정리, `architecture.md` 5-3절), `file.upload.max-pending-videos*`·`file.upload.rate-limit.*`(업로드 동시성·처리율 제한, `architecture.md` 5-4절). 기간은 ISO-8601(`PT15M`, `P7D`)로 쓰고 `Duration`으로 받는다.
+- 운영 정책 값은 환경변수 없이 yml에 직접 적는다: `file.upload.processing-timeout`·`file.upload.uploaded-timeout`(처리·대기 시간 제한), `event-publication.*`(이벤트 재처리·정리, `architecture.md` 5-3절), `file.upload.max-pending-videos*`·`file.upload.rate-limit.*`(업로드 동시성·처리율 제한, `architecture.md` 5-4절). 기간은 ISO-8601(`PT15M`, `P7D`)로 쓰고 `Duration`으로 받는다.
 - yml에 값을 직접 적은 `file.upload.max-video-size: 209715200`(200MB)는 `spring.servlet.multipart.max-file-size: 200MB`와 같은 값이다. 한쪽을 바꾸면 다른 쪽도 맞춘다.
 
 ---
