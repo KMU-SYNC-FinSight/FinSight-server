@@ -4,6 +4,7 @@ import com.finsight.TestIds;
 import com.finsight.TestcontainersConfiguration;
 import com.finsight.upload.UploadTracker;
 import com.finsight.upload.VideoUploadedEvent;
+import com.finsight.visitor.internal.client.FastApiVideoAnalysisClient;
 import com.finsight.visitor.internal.client.VideoAnalysisClient;
 import com.finsight.visitor.internal.client.dto.VideoAnalysisResult;
 import com.finsight.visitor.internal.client.dto.VisitorSegment;
@@ -55,6 +56,10 @@ class VisitorModuleIntegrationTests {
 
     @MockitoBean
     VideoAnalysisClient videoAnalysisClient;
+
+    // @Primary가 아닌 실제 AI 클라이언트. global 모듈 빈(RestClient·FileStorage)이 없는 모듈 테스트에서 생성되지 않도록 대체한다
+    @MockitoBean
+    FastApiVideoAnalysisClient fastApiVideoAnalysisClient;
 
     @Autowired
     IncompleteEventPublications incompleteEventPublications;
