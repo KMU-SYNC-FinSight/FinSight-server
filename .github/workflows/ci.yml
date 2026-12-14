@@ -1,0 +1,22 @@
+name: CI
+
+# main 대상 PR마다 테스트 + 모듈 경계(ModularityTests) 검사
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Check
+        run: ./gradlew check
