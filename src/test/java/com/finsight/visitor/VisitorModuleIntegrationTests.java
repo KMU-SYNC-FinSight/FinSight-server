@@ -128,6 +128,7 @@ class VisitorModuleIntegrationTests {
                                 new HourlyVisitors(LocalDate.of(2026, 11, 3), 13, 12),
                                 new HourlyVisitors(LocalDate.of(2026, 11, 3), 14, 4)
                         ));
+        assertThat(visitorMetricQuery.findLatestHourlyDate(storeId)).hasValue(LocalDate.of(2026, 11, 3));
     }
 
     @Test

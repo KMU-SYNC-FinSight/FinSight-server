@@ -7,11 +7,14 @@ spring:
       max-file-size: 200MB
       max-request-size: 200MB
 
+  # Supabase PostgreSQL. 배포는 Session pooler(5432) 주소와 sslmode=require, 로컬 docker-compose는 sslmode=disable
   datasource:
-    url: jdbc:mysql://${DB_HOST}:3306/${DB_NAME}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=${DB_SSL_MODE}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10   # Supabase Session pooler의 Pool Size(Database 설정 화면)보다 크지 않게 둔다
 
   jpa:
     hibernate:

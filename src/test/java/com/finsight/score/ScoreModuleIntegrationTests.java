@@ -107,7 +107,7 @@ class ScoreModuleIntegrationTests {
     }
 
     @Test
-    @DisplayName("같은 이벤트를 다시 처리해도 점수와 행 수가 그대로다 (재처리 멱등성)")
+    @DisplayName("같은 이벤트를 다시 처리해도 점수와 행 수가 그대로고, 계산 시각만 새로 바뀐다 (재처리 멱등성)")
     void reprocessingIsIdempotent(Scenario scenario) {
         long storeId = TestIds.next();
         givenStableData(storeId);
@@ -119,7 +119,12 @@ class ScoreModuleIntegrationTests {
         scenario.publish(new SalesDataChangedEvent(storeId))
                 .andWaitForStateChange(() -> completedPublications(SalesDataChangedEvent.class, storeId) == 2)
                 .andVerify(done -> {
-                    assertThat(scoreQuery.findByStoreId(storeId)).hasValue(first);
+                    ScoreSnapshot second = scoreQuery.findByStoreId(storeId).orElseThrow();
+                    assertThat(second).usingRecursiveComparison()
+                            .ignoringFields("calculatedAt")
+                            .isEqualTo(first);
+                    // 점수 값이 같아도 다시 계산했다는 사실은 남는다 (클라이언트가 새 점수 반영을 확인하는 기준)
+                    assertThat(second.calculatedAt()).isAfter(first.calculatedAt());
                     assertThat(scoreRowCount(storeId)).isEqualTo(1);
                 });
     }

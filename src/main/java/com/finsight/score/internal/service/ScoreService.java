@@ -81,7 +81,8 @@ public class ScoreService implements ScoreQuery {
                 score.getSalesTrendScore(),
                 score.getSalesEfficiencyScore(),
                 score.getBusinessContinuityScore(),
-                score.getVolatilityScore()
+                score.getVolatilityScore(),
+                score.getCalculatedAt()
         );
     }
 }
