@@ -1,0 +1,35 @@
+# 통합 테스트 설정 (@ActiveProfiles("test"))
+# datasource 접속 정보는 TestcontainersConfiguration의 @ServiceConnection이 넣는다.
+# 아래는 application.yml에서 환경변수로 받는 값들의 테스트용 고정값이다.
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/test   # @ServiceConnection이 실제 컨테이너 주소로 덮어쓴다
+
+logging:
+  level:
+    org.hibernate.SQL: warn
+    org.hibernate.orm.jdbc.bind: warn
+
+jwt:
+  secret: test-jwt-secret-key-for-integration-tests-only-0123456789
+  access-token-expiration: 3600000
+
+file:
+  upload:
+    local-dir: build/test-uploads
+  storage:
+    type: local
+
+aws:
+  s3:
+    bucket: test-bucket
+    region: ap-northeast-2
+
+ai:
+  server:
+    url: http://localhost:0
+
+kakao:
+  client-id: test-kakao-client-id
+  redirect-uri: http://localhost/oauth/kakao
