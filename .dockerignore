@@ -1,0 +1,31 @@
+# 빌드 산출물 (이미지 안에서 Gradle이 새로 빌드한다)
+build/
+**/build/
+.gradle/
+out/
+bin/
+
+# VCS / CI / IDE / AI 도구
+.git/
+.github/
+.idea/
+.vscode/
+.claude/
+*.iml
+*.iws
+*.ipr
+
+# OS
+.DS_Store
+
+# 로컬 런타임 데이터 / 시크릿 (예시 파일만 남긴다)
+uploads/
+.env
+.env.*
+!.env.example
+*.pem
+
+# 문서·기타
+docs/
+HELP.md
+openapi.json
