@@ -26,8 +26,12 @@ public class SalesController {
 
     @Operation(
             summary = "매출 CSV 업로드",
-            description = "매출 CSV를 업로드해 파싱·저장합니다. "
-                    + "같은 날짜 데이터는 최신 값으로 덮어씁니다. 본인 매장만 가능합니다."
+            description = "매출 CSV를 업로드해 파싱·저장합니다. 본인 매장만 가능합니다. "
+                    + "헤더가 date,salesAmount,transactionCount면 일자별, "
+                    + "date,hour,salesAmount,transactionCount(hour는 0~23)면 시간대별로 저장합니다. "
+                    + "같은 날짜(시간대별은 같은 날짜·시간대) 데이터는 최신 값으로 덮어씁니다. "
+                    + "시간대별로 올리면 그 날짜의 일자별 매출은 시간대 합계로 바뀌고, "
+                    + "일자별로 올리면 그 날짜의 시간대 내역은 지워집니다."
     )
     @PostMapping(
             value = "/api/stores/{storeId}/sales",

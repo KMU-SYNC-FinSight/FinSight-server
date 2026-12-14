@@ -19,6 +19,7 @@ import org.springframework.web.client.RestClient;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 @Slf4j
 @Primary
@@ -64,7 +65,8 @@ public class FastApiVideoAnalysisClient implements VideoAnalysisClient {
                     result.peakOccupancy(),
                     result.trackedObjectCount(),
                     result.averageDwellSeconds(),
-                    result.congestionLevel()
+                    result.congestionLevel(),
+                    result.visitorSegments() == null ? List.of() : result.visitorSegments()
             );
         } finally {
             // 임시 파일이면 삭제 (S3에서 받아온 경우)

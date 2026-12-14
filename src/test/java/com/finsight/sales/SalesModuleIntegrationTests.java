@@ -157,6 +157,74 @@ class SalesModuleIntegrationTests {
                 .isEqualTo(ErrorCode.UNSUPPORTED_FILE_TYPE);
     }
 
+    @Test
+    @DisplayName("시간대별 CSV를 올리면 시간대별로 저장하고 일자별 매출은 그 날짜 시간대 합계가 된다")
+    void hourlyUploadStoresHoursAndDailyTotals() {
+        SalesUploadResponse response = salesService.uploadSalesCsv(userId, storeId, csv("""
+                date,hour,salesAmount,transactionCount
+                2026-11-01,11,50000,5
+                2026-11-01,12,120000,10
+                2026-11-02,12,80000,7
+                2026-11-02,24,1000,1
+                """));
+
+        assertThat(response.insertedRows()).isEqualTo(3);
+        assertThat(response.skippedRows()).isEqualTo(1);   // hour 24는 범위 밖
+        assertThat(salesMetricQuery.findHourlyByStoreId(storeId, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2)))
+                .containsExactly(
+                        new HourlySales(LocalDate.of(2026, 11, 1), 11, 50_000, 5),
+                        new HourlySales(LocalDate.of(2026, 11, 1), 12, 120_000, 10),
+                        new HourlySales(LocalDate.of(2026, 11, 2), 12, 80_000, 7)
+                );
+        assertThat(salesMetricQuery.findAllByStoreId(storeId)).containsExactly(
+                new DailySales(LocalDate.of(2026, 11, 1), 170_000, 15),
+                new DailySales(LocalDate.of(2026, 11, 2), 80_000, 7)
+        );
+    }
+
+    @Test
+    @DisplayName("일부 시간대만 다시 올리면 그 시간대만 덮어쓰고 일자별 합계를 다시 맞춘다")
+    void partialHourlyReuploadRecomputesDailyTotal() {
+        salesService.uploadSalesCsv(userId, storeId, csv("""
+                date,hour,salesAmount,transactionCount
+                2026-11-01,11,50000,5
+                2026-11-01,12,120000,10
+                """));
+
+        SalesUploadResponse response = salesService.uploadSalesCsv(userId, storeId, csv("""
+                date,hour,salesAmount,transactionCount
+                2026-11-01,12,100000,9
+                2026-11-01,13,30000,3
+                """));
+
+        assertThat(response.insertedRows()).isEqualTo(1);
+        assertThat(response.updatedRows()).isEqualTo(1);
+        assertThat(salesMetricQuery.findAllByStoreId(storeId))
+                .containsExactly(new DailySales(LocalDate.of(2026, 11, 1), 180_000, 17));
+    }
+
+    @Test
+    @DisplayName("시간대별로 올린 날짜를 일자별 CSV로 덮어쓰면 그 날짜의 시간대 내역을 지운다")
+    void dailyUploadRemovesHourlyRowsOfSameDate() {
+        salesService.uploadSalesCsv(userId, storeId, csv("""
+                date,hour,salesAmount,transactionCount
+                2026-11-01,12,120000,10
+                2026-11-02,12,80000,7
+                """));
+
+        salesService.uploadSalesCsv(userId, storeId, csv("""
+                date,salesAmount,transactionCount
+                2026-11-01,300000,30
+                """));
+
+        assertThat(salesMetricQuery.findHourlyByStoreId(storeId, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2)))
+                .containsExactly(new HourlySales(LocalDate.of(2026, 11, 2), 12, 80_000, 7));
+        assertThat(salesMetricQuery.findAllByStoreId(storeId)).containsExactly(
+                new DailySales(LocalDate.of(2026, 11, 1), 300_000, 30),
+                new DailySales(LocalDate.of(2026, 11, 2), 80_000, 7)
+        );
+    }
+
     private static MockMultipartFile csv(String content) {
         return new MockMultipartFile("file", "sales.csv", "text/csv", content.getBytes(StandardCharsets.UTF_8));
     }

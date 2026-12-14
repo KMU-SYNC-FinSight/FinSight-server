@@ -1,5 +1,6 @@
 package com.finsight.visitor;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -11,4 +12,10 @@ public interface VisitorMetricQuery {
      * 매장의 방문객 지표를 저장된 순서(오래된 것부터)로 돌려준다.
      */
     List<VisitorMetricSnapshot> findAllByStoreId(Long storeId);
+
+    /**
+     * 기간(from~to, 양 끝 포함) 안의 시간대별 방문 수를 날짜·시간대 오름차순으로 돌려준다.
+     * 같은 날짜·시간대를 찍은 영상이 여러 건이면 그중 최댓값을 쓴다(매장당 카메라 한 대 전제). 영상이 없는 시간대는 들어 있지 않다.
+     */
+    List<HourlyVisitors> findHourlyByStoreId(Long storeId, LocalDate from, LocalDate to);
 }
