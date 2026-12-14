@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,4 +22,9 @@ public interface DataUploadRepository extends JpaRepository<DataUpload, Long> {
             ProcessingStatus processingStatus,
             LocalDateTime updatedAt
     );
+
+    // 분석 대기·진행 중인 영상 수 (동시성 제한용)
+    long countByProcessingStatusIn(Collection<ProcessingStatus> processingStatuses);
+
+    long countByStoreIdAndProcessingStatusIn(Long storeId, Collection<ProcessingStatus> processingStatuses);
 }

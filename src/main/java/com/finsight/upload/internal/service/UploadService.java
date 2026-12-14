@@ -2,6 +2,7 @@ package com.finsight.upload.internal.service;
 
 import com.finsight.global.exception.BusinessException;
 import com.finsight.global.exception.ErrorCode;
+import com.finsight.global.ratelimit.UploadRateLimiter;
 import com.finsight.global.storage.FileStorage;
 import com.finsight.store.StoreQuery;
 import com.finsight.store.StoreSummary;
@@ -33,6 +34,8 @@ public class UploadService {
     private final DataUploadRepository dataUploadRepository;
     private final FileStorage fileStorage;
     private final ApplicationEventPublisher eventPublisher;
+    private final PendingVideoLimiter pendingVideoLimiter;
+    private final UploadRateLimiter uploadRateLimiter;
 
     @Value("${file.upload.max-video-size}")
     private long maxVideoSize;
@@ -45,8 +48,14 @@ public class UploadService {
             LocalDateTime recordedAt
 
     ) {
+        // 사용자별 업로드 처리율 제한 (매출 CSV 업로드와 버킷 공유)
+        uploadRateLimiter.consume(userId);
+
         // 1. 매장 소유권 확인 (남의 매장/없는 매장이면 STORE_NOT_FOUND)
         StoreSummary store = storeQuery.getOwnedStore(userId, storeId);
+
+        // 분석 대기·진행 중인 영상이 많으면 저장하기 전에 거절
+        pendingVideoLimiter.checkCapacity(store.storeId());
 
         // 2. 파일 검증
         validateVideoFile(file);

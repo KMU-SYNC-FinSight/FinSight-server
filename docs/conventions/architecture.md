@@ -136,6 +136,7 @@ com.finsight.{모듈}
     - 점수 재계산: 매장의 전체 데이터로 다시 계산해 한 행을 갱신하므로 멱등이다. 첫 계산이 동시에 돌아 unique 충돌로 실패한 쪽도 재처리 때 갱신 경로로 처리된다.
     - 영상 분석: `UploadTracker.startProcessing()`이 업로드가 `UPLOADED`일 때만 true를 돌려준다(행 잠금). 이미 처리 중이거나 끝났으면 분석을 건너뛴다.
 - 분석 도중 재시작돼 `PROCESSING`에 멈춘 업로드는 다시 분석되지 않는다. `upload.internal.service.UploadTimeoutService`가 마지막 상태 변화 후 30분(`file.upload.processing-timeout`)이 지난 `PROCESSING` 업로드를 `FAILED`로 정리한다.
+- 이벤트 처리가 끝내 실패해 `UPLOADED`에 남은 업로드도 같은 작업이 60분(`file.upload.uploaded-timeout`) 뒤 `FAILED`로 정리한다. 실행기 큐에서 차례를 기다리는 영상도 `UPLOADED`이므로, 큐 최대 대기(서버 전체 20건 / 분석 스레드 4개 × 10분 = 50분)보다 길게 둔다.
 - 서버가 한 대라는 전제다. 여러 인스턴스로 늘리면 주기 작업이 중복 실행되므로 분산 잠금(ShedLock 등)을 검토한다.
 - 계속 실패한 이벤트 확인:
 
@@ -145,3 +146,20 @@ FROM EVENT_PUBLICATION
 WHERE COMPLETION_DATE IS NULL
 ORDER BY PUBLICATION_DATE;
 ```
+
+### 5-4. 업로드 제한 (동시성·처리율)
+
+비동기 작업이 실행기(`AsyncConfig`)가 받을 수 있는 양을 넘지 않도록, 업로드를 **저장하기 전에** 거절한다.
+실행기는 작업을 커밋 뒤에 받으므로, 거기서 거부되면 업로드는 저장됐는데 후속 처리가 사라진다.
+
+| 제한 | 위치 | 기본값 (`application.yml`) | 초과 시 |
+| --- | --- | --- | --- |
+| 처리율 (토큰 버킷) | `global.ratelimit.UploadRateLimiter` — `UploadService.uploadVideo`·`SalesService.uploadSalesCsv` 맨 앞에서 호출 | 사용자당 용량 10, 분당 5개 충전 (`file.upload.rate-limit.*`). 영상·CSV가 버킷 하나를 같이 쓴다 | `TOO_MANY_UPLOAD_REQUESTS` (429) |
+| 동시성 — 매장별 | `upload.internal.service.PendingVideoLimiter` — `UploadService.uploadVideo`에서 파일 저장 전 호출 | 분석 대기·진행 중(`UPLOADED`·`PROCESSING`) 영상 2건 (`file.upload.max-pending-videos-per-store`) | `TOO_MANY_PENDING_VIDEOS` (429) |
+| 동시성 — 서버 전체 | 위와 같음 | 20건 (`file.upload.max-pending-videos`). `analysisExecutor`가 받을 수 있는 54건(실행 4 + 큐 50)보다 작게 둔다 | `VIDEO_ANALYSIS_BUSY` (503) |
+
+- 동시성 제한은 시간 조건 없이 `UPLOADED`·`PROCESSING`을 모두 센다. 큐에서 오래 기다리는 영상도 실행기를 차지하고 있기 때문이다. 멈춘 업로드는 `UploadTimeoutService`가 `FAILED`로 정리하므로(5-3절) 매장의 업로드를 계속 막지 않는다.
+- `analysisExecutor`는 core와 max를 같게(4) 둔다. `ThreadPoolExecutor`는 큐가 다 차야 core를 넘어 스레드를 늘리는데, 동시성 제한 때문에 큐가 찰 일이 없기 때문이다.
+- 세는 시점과 저장 시점 사이에 다른 요청이 끼어들 수 있어 정확한 상한은 아니다. 여유를 두고 값을 정한다.
+- 토큰 버킷은 서버 메모리(Caffeine, 10분 미사용 시 제거)에 있다. 서버를 여러 대로 늘리면 Redis 등 공유 저장소로 옮긴다.
+- 모듈 통합 테스트(`@ApplicationModuleTest`)는 global 빈을 띄우지 않으므로 `UploadRateLimiter`를 `@MockitoBean`으로 채운다.

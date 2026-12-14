@@ -153,6 +153,24 @@ public enum ErrorCode {
             HttpStatus.BAD_REQUEST,
             "INVALID_DATE_RANGE",
             "조회 기간이 올바르지 않습니다. 시작일은 종료일보다 늦을 수 없고, 최대 31일까지 조회할 수 있습니다."
+    ),
+
+    TOO_MANY_PENDING_VIDEOS(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "TOO_MANY_PENDING_VIDEOS",
+            "이 매장에서 분석 중인 영상이 많습니다. 분석이 끝난 뒤 다시 업로드해 주세요."
+    ),
+
+    TOO_MANY_UPLOAD_REQUESTS(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "TOO_MANY_UPLOAD_REQUESTS",
+            "업로드 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."
+    ),
+
+    VIDEO_ANALYSIS_BUSY(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "VIDEO_ANALYSIS_BUSY",
+            "영상 분석 요청이 많아 지금은 업로드할 수 없습니다. 잠시 후 다시 시도해 주세요."
     );
 
     private final HttpStatus status;

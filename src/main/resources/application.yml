@@ -64,7 +64,18 @@ file:
     max-video-size: 209715200
     # PROCESSING인 채로 이 시간 넘게 상태 변화가 없으면 FAILED로 정리한다 (AI 분석 최대 대기 10분보다 길게)
     processing-timeout: PT30M
+    # UPLOADED인 채로 이 시간 넘게 상태 변화가 없으면 FAILED로 정리한다
+    # 실행기 큐 최대 대기(서버 전체 20건 / 분석 스레드 4개 × 10분 = 50분)보다 길게
+    uploaded-timeout: PT60M
     processing-timeout-check-interval: PT5M
+    # 분석 대기·진행 중(UPLOADED·PROCESSING)인 영상이 이 수에 이르면 새 영상 업로드를 거절한다
+    # 서버 전체 값은 analysisExecutor가 받을 수 있는 작업 수(실행 4 + 큐 50)보다 작게 둔다
+    max-pending-videos: 20
+    max-pending-videos-per-store: 2
+    # 업로드 API(영상·매출 CSV) 사용자별 토큰 버킷: 한 번에 capacity건까지, 이후 분당 refill-per-minute건
+    rate-limit:
+      capacity: 10
+      refill-per-minute: 5
   storage:
     type: ${FILE_STORAGE_TYPE}
 
