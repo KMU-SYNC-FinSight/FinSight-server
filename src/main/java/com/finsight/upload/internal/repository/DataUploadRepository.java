@@ -23,15 +23,8 @@ public interface DataUploadRepository extends JpaRepository<DataUpload, Long> {
             LocalDateTime updatedAt
     );
 
-    // 분석 대기·진행 중인 영상 수 (동시성 제한용). 지정 시각 이후 상태 변화가 있는 것만 센다
-    long countByProcessingStatusInAndUpdatedAtAfter(
-            Collection<ProcessingStatus> processingStatuses,
-            LocalDateTime updatedAt
-    );
+    // 분석 대기·진행 중인 영상 수 (동시성 제한용)
+    long countByProcessingStatusIn(Collection<ProcessingStatus> processingStatuses);
 
-    long countByStoreIdAndProcessingStatusInAndUpdatedAtAfter(
-            Long storeId,
-            Collection<ProcessingStatus> processingStatuses,
-            LocalDateTime updatedAt
-    );
+    long countByStoreIdAndProcessingStatusIn(Long storeId, Collection<ProcessingStatus> processingStatuses);
 }

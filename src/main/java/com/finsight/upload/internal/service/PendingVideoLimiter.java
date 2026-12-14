@@ -7,8 +7,6 @@ import com.finsight.upload.internal.repository.DataUploadRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -18,8 +16,8 @@ import java.util.List;
  * 업로드가 커밋된 뒤에 작업이 거부되므로, 저장하기 전에 여기서 먼저 막는다.
  * 세는 시점과 저장 시점 사이에 다른 요청이 끼어들 수 있어 정확한 상한은 아니다.
  *
- * <p>상태 변화가 {@code processing-timeout}보다 오래 없는 업로드는 세지 않는다.
- * 이벤트 처리가 끝내 실패해 UPLOADED에 남은 업로드가 매장의 업로드를 계속 막지 않게 하기 위해서다.
+ * <p>시간 조건 없이 UPLOADED·PROCESSING을 모두 센다. 큐에서 오래 기다리는 영상도 아직 실행기를 차지하고 있기 때문이다.
+ * 이벤트 처리가 끝내 실패해 멈춘 업로드는 {@link UploadTimeoutService}가 FAILED로 정리하므로 매장의 업로드를 계속 막지 않는다.
  */
 @Component
 public class PendingVideoLimiter {
@@ -30,31 +28,24 @@ public class PendingVideoLimiter {
     private final DataUploadRepository dataUploadRepository;
     private final int maxPendingVideos;
     private final int maxPendingVideosPerStore;
-    private final Duration processingTimeout;
 
     public PendingVideoLimiter(
             DataUploadRepository dataUploadRepository,
             @Value("${file.upload.max-pending-videos}") int maxPendingVideos,
-            @Value("${file.upload.max-pending-videos-per-store}") int maxPendingVideosPerStore,
-            @Value("${file.upload.processing-timeout}") Duration processingTimeout
+            @Value("${file.upload.max-pending-videos-per-store}") int maxPendingVideosPerStore
     ) {
         this.dataUploadRepository = dataUploadRepository;
         this.maxPendingVideos = maxPendingVideos;
         this.maxPendingVideosPerStore = maxPendingVideosPerStore;
-        this.processingTimeout = processingTimeout;
     }
 
     public void checkCapacity(Long storeId) {
-        LocalDateTime since = LocalDateTime.now().minus(processingTimeout);
-
-        long pendingInStore = dataUploadRepository.countByStoreIdAndProcessingStatusInAndUpdatedAtAfter(
-                storeId, PENDING_STATUSES, since);
+        long pendingInStore = dataUploadRepository.countByStoreIdAndProcessingStatusIn(storeId, PENDING_STATUSES);
         if (pendingInStore >= maxPendingVideosPerStore) {
             throw new BusinessException(ErrorCode.TOO_MANY_PENDING_VIDEOS);
         }
 
-        long pendingTotal = dataUploadRepository.countByProcessingStatusInAndUpdatedAtAfter(
-                PENDING_STATUSES, since);
+        long pendingTotal = dataUploadRepository.countByProcessingStatusIn(PENDING_STATUSES);
         if (pendingTotal >= maxPendingVideos) {
             throw new BusinessException(ErrorCode.VIDEO_ANALYSIS_BUSY);
         }

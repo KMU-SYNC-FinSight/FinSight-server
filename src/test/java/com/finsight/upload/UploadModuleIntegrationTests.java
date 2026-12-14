@@ -197,14 +197,11 @@ class UploadModuleIntegrationTests {
     @DisplayName("처리 시간 제한을 넘긴 PROCESSING 업로드만 FAILED로 정리한다")
     void timedOutProcessingUploadsAreMarkedFailed() {
         // 마지막 상태 변화를 1시간 전으로 돌린다 (제한 30분)
-        // 매장당 분석 대기 제한(2건)에 걸리지 않도록 오래된 업로드는 올리자마자 시간을 돌린다
         Long staleProcessing = uploadService.uploadVideo(userId, storeId, video("a.mp4"), RECORDED_AT).uploadId();
         uploadTracker.startProcessing(staleProcessing);
         ageUpload(staleProcessing, 60);
         Long recentProcessing = uploadService.uploadVideo(userId, storeId, video("b.mp4"), RECORDED_AT).uploadId();
         uploadTracker.startProcessing(recentProcessing);
-        Long staleUploaded = uploadService.uploadVideo(userId, storeId, video("c.mp4"), RECORDED_AT).uploadId();
-        ageUpload(staleUploaded, 60);
 
         uploadTimeoutService.markTimedOutUploadsFailed();
 
@@ -212,8 +209,21 @@ class UploadModuleIntegrationTests {
         assertThat(failed.processingStatus()).isEqualTo(ProcessingStatus.FAILED);
         assertThat(failed.errorMessage()).isEqualTo("영상 분석 시간이 초과되었습니다. 영상을 다시 업로드해 주세요.");
         assertThat(status(recentProcessing).processingStatus()).isEqualTo(ProcessingStatus.PROCESSING);
-        // UPLOADED는 이벤트 재처리로 분석될 수 있으므로 건드리지 않는다
-        assertThat(status(staleUploaded).processingStatus()).isEqualTo(ProcessingStatus.UPLOADED);
+    }
+
+    @Test
+    @DisplayName("대기 시간 제한을 넘긴 UPLOADED 업로드만 FAILED로 정리한다")
+    void timedOutUploadedUploadsAreMarkedFailed() {
+        // 제한 60분. 큐에서 기다리는 중일 수 있는 40분짜리는 건드리지 않는다
+        Long staleUploaded = uploadService.uploadVideo(userId, storeId, video("a.mp4"), RECORDED_AT).uploadId();
+        ageUpload(staleUploaded, 70);
+        Long waitingUploaded = uploadService.uploadVideo(userId, storeId, video("b.mp4"), RECORDED_AT).uploadId();
+        ageUpload(waitingUploaded, 40);
+
+        uploadTimeoutService.markTimedOutUploadsFailed();
+
+        assertThat(status(staleUploaded).processingStatus()).isEqualTo(ProcessingStatus.FAILED);
+        assertThat(status(waitingUploaded).processingStatus()).isEqualTo(ProcessingStatus.UPLOADED);
     }
 
     private void ageUpload(Long uploadId, int minutes) {
