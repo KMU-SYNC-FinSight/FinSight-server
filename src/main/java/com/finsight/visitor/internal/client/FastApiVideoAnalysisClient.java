@@ -8,7 +8,6 @@ import com.finsight.global.exception.ErrorCode;
 import com.finsight.global.storage.FileStorage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -22,7 +21,6 @@ import java.nio.file.Path;
 import java.util.List;
 
 @Slf4j
-@Primary
 @Component
 public class FastApiVideoAnalysisClient implements VideoAnalysisClient {
 
